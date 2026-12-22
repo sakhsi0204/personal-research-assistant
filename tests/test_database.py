@@ -186,3 +186,188 @@ def test_upgrade_happens_only_once(tmp_data_dir):
     add_paper(PAPER)
     create_database()  # new schema already in place: nothing moves
     assert len(list_papers()) == 1
+
+
+# ---------- chunks ----------
+
+from app.chunker import Chunk
+from app.database import count_chunks, get_chunks, replace_chunks
+
+CHUNKS = [Chunk(0, "First chunk text.", 1, 1), Chunk(1, "Second chunk spans pages.", 1, 2)]
+
+
+def _saved_paper_id():
+    create_database()
+    paper_id, _ = add_paper(PAPER)
+    return paper_id
+
+
+def test_replace_and_get_chunks(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+
+    rows = get_chunks(paper_id)
+    assert [(r["chunk_index"], r["text"], r["page_start"], r["page_end"], r["word_count"])
+            for r in rows] == [(0, "First chunk text.", 1, 1, 3),
+                               (1, "Second chunk spans pages.", 1, 2, 4)]
+    assert count_chunks(paper_id) == 2
+
+
+def test_replace_chunks_accepts_dicts(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, [{"index": 0, "text": "Hi.", "page_start": 2, "page_end": 2}])
+    assert get_chunks(paper_id)[0]["page_start"] == 2
+
+
+def test_replace_chunks_overwrites_old_chunks(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    replace_chunks(paper_id, [Chunk(0, "Only one now.", 3, 3)])
+    assert [r["text"] for r in get_chunks(paper_id)] == ["Only one now."]
+
+
+def test_bad_chunk_leaves_old_chunks_untouched(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    with pytest.raises(ValueError):
+        replace_chunks(paper_id, [Chunk(0, "Fine.", 1, 1), Chunk(1, "   ", 1, 1)])
+    with pytest.raises(ValueError):
+        replace_chunks(paper_id, [Chunk(0, "Pages backwards.", 3, 2)])
+    assert count_chunks(paper_id) == 2
+
+
+def test_chunks_for_unknown_paper_raise(tmp_data_dir):
+    create_database()
+    with pytest.raises(KeyError):
+        replace_chunks(999, CHUNKS)
+
+
+def test_chunks_are_kept_per_paper(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    other_id, _ = add_paper(Paper("2005.11401", "RAG", [], "", "2020-05-22", "u"))
+    replace_chunks(paper_id, CHUNKS)
+    replace_chunks(other_id, [Chunk(0, "Other paper.", 1, 1)])
+    assert count_chunks(paper_id) == 2
+    assert count_chunks(other_id) == 1
+    assert get_chunks(999) == []
+
+
+def test_list_papers_includes_chunk_count(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    add_paper(Paper("2005.11401", "RAG", [], "", "2020-05-22", "u"))
+    assert [p["chunk_count"] for p in list_papers()] == [2, 0]
+
+
+def test_create_database_adds_chunks_table_to_existing_database(tmp_data_dir):
+    # A library created before chunks existed gets the table on the next start
+    create_database()
+    with sqlite3.connect(config.DB_PATH) as conn:
+        conn.execute("DROP TABLE chunks")
+    create_database()
+    paper_id, _ = add_paper(PAPER)
+    replace_chunks(paper_id, CHUNKS)
+    assert count_chunks(paper_id) == 2
+
+
+# ---------- embeddings ----------
+
+import numpy as np
+
+from app.database import (
+    chunk_ids_for_papers,
+    chunks_missing_embeddings,
+    embeddings_fingerprint,
+    get_chunks_by_ids,
+    load_embeddings,
+    save_embeddings,
+)
+
+
+def _chunk_ids(paper_id):
+    return [c["id"] for c in get_chunks(paper_id)]
+
+
+def test_save_and_load_embeddings(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    ids = _chunk_ids(paper_id)
+    vectors = np.array([[1, 0, 0], [0, 1, 0]], dtype=np.float32)
+    save_embeddings("m", ids, vectors)
+
+    loaded_ids, loaded = load_embeddings("m")
+    assert loaded_ids.tolist() == ids
+    assert loaded.dtype == np.float32
+    assert np.array_equal(loaded, vectors)
+
+
+def test_load_embeddings_when_none(tmp_data_dir):
+    create_database()
+    ids, vectors = load_embeddings("m")
+    assert len(ids) == 0 and vectors.size == 0
+
+
+def test_save_embeddings_needs_one_vector_per_chunk(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    with pytest.raises(ValueError):
+        save_embeddings("m", _chunk_ids(paper_id), np.zeros((1, 3)))
+
+
+def test_missing_embeddings_are_listed_per_model_and_paper(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    other_id, _ = add_paper(Paper("2005.11401", "RAG", [], "", "2020-05-22", "u"))
+    replace_chunks(paper_id, CHUNKS)
+    replace_chunks(other_id, [Chunk(0, "Other.", 1, 1)])
+    first = _chunk_ids(paper_id)[0]
+    save_embeddings("m", [first], np.zeros((1, 3)))
+
+    assert [c["id"] for c in chunks_missing_embeddings("m")] == _chunk_ids(paper_id)[1:] + _chunk_ids(other_id)
+    assert [c["text"] for c in chunks_missing_embeddings("m", paper_id)] == ["Second chunk spans pages."]
+    assert len(chunks_missing_embeddings("other-model")) == 3
+
+
+def test_rechunking_deletes_old_embeddings(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    save_embeddings("m", _chunk_ids(paper_id), np.zeros((2, 3)))
+    replace_chunks(paper_id, [Chunk(0, "New.", 1, 1)])
+
+    ids, _ = load_embeddings("m")
+    assert len(ids) == 0
+    assert len(chunks_missing_embeddings("m")) == 1
+
+
+def test_fingerprint_changes_only_when_embeddings_change(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    empty = embeddings_fingerprint("m")
+    save_embeddings("m", _chunk_ids(paper_id), np.zeros((2, 3)))
+    full = embeddings_fingerprint("m")
+
+    assert full != empty
+    assert embeddings_fingerprint("m") == full           # stable
+    assert embeddings_fingerprint("other") == empty      # per model
+
+    replace_chunks(paper_id, CHUNKS)                     # same text, new chunk ids
+    save_embeddings("m", _chunk_ids(paper_id), np.zeros((2, 3)))
+    assert embeddings_fingerprint("m") not in (empty, full)
+
+
+def test_get_chunks_by_ids_includes_paper(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    first, second = _chunk_ids(paper_id)
+    found = get_chunks_by_ids([second, 999])
+    assert list(found) == [second]
+    assert found[second]["arxiv_id"] == "1706.03762"
+    assert found[second]["title"] == PAPER.title
+    assert get_chunks_by_ids([]) == {}
+
+
+def test_chunk_ids_for_papers(tmp_data_dir):
+    paper_id = _saved_paper_id()
+    replace_chunks(paper_id, CHUNKS)
+    assert chunk_ids_for_papers([paper_id]) == _chunk_ids(paper_id)
+    assert chunk_ids_for_papers([999]) == []
+    assert chunk_ids_for_papers([]) == []

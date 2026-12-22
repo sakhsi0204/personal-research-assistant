@@ -20,12 +20,44 @@ DB_PATH = DATA_DIR / "research_papers.db"
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "")
 
+def _int_or_auto(name, default="auto"):
+    """Read a whole-number setting; "auto" (or empty) gives None."""
+    value = os.getenv(name, default).strip().lower()
+    if value in ("", "auto"):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        raise ValueError(f"{name} must be a whole number or 'auto', got {value!r}") from None
+
+
 # Retrieval
-EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
-CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "600"))
-CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "100"))
+
+# Text put in front of search queries (not chunks). None = the model's
+# recommended prefix if it has one (see embeddings.QUERY_PREFIXES).
+EMBEDDING_QUERY_PREFIX = os.getenv("EMBEDDING_QUERY_PREFIX")
+
+# Chunk sizes are in tokens of the embedding model's own tokenizer.
+# None ("auto") = as much as the model reads, up to AUTO_CHUNK_CEILING;
+# overlap "auto" = AUTO_OVERLAP_RATIO of the chunk size.
+CHUNK_SIZE = _int_or_auto("CHUNK_SIZE")
+CHUNK_OVERLAP = _int_or_auto("CHUNK_OVERLAP")
+AUTO_CHUNK_CEILING = 512      # never larger, even for long-context models
+AUTO_OVERLAP_RATIO = 0.2
+
 TOP_K = int(os.getenv("TOP_K", "5"))
+
+# Hybrid retrieval: each method proposes RETRIEVAL_CANDIDATES chunks, the
+# lists are merged with Reciprocal Rank Fusion (RRF_K), and the best
+# RERANK_CANDIDATES are re-scored by the reranker.
+RETRIEVAL_CANDIDATES = int(os.getenv("RETRIEVAL_CANDIDATES", "30"))
+RERANK_CANDIDATES = int(os.getenv("RERANK_CANDIDATES", "20"))
+RRF_K = int(os.getenv("RRF_K", "60"))
+# Tokens reserved for the question when the reranker reads question + chunk
+# together; chunks are sized to fit in what remains.
+RERANK_QUERY_TOKENS = int(os.getenv("RERANK_QUERY_TOKENS", "64"))
 
 
 def ensure_dirs():

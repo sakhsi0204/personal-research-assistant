@@ -15,7 +15,7 @@ Retrieval quality is **measured, not assumed**: the project includes a hand-buil
 - **arXiv search:** find papers by keyword, author or arXiv ID and add them to your library in one step.
 - **Paper library:** stores metadata (title, authors, abstract, date, arXiv ID) in SQLite with no duplicates.
 - **PDF parsing:** extracts text page by page with PyMuPDF and keeps page numbers for citations.
-- **Page-aware chunking:** splits text into overlapping chunks, each tagged with its paper and page.
+- **Page-aware chunking:** splits text into overlapping chunks of whole sentences, measured with the embedding model's own tokenizer. Chunk size is automatic: the largest chunk that every model reading it can take whole (445 tokens with the default models: the reranker reads 512 tokens for question + chunk), so switching models never produces chunks that get cut off. PDF ligatures (ﬁ, ﬂ) are expanded so words like "ﬁne-tuning" stay searchable. Each chunk is tagged with its paper and page range. Words split across lines by hyphenation are rejoined.
 - **Hybrid retrieval:** BM25 keyword search plus dense embedding search (FAISS), merged with Reciprocal Rank Fusion.
 - **Reranking:** a local cross-encoder re-orders the top results for precision.
 - **Cited answers:** answers are generated only from retrieved passages, with `[paper, page]` citations you can check.
@@ -64,8 +64,8 @@ flowchart LR
 | Paper source | `arxiv` (arXiv API) |
 | Storage | SQLite |
 | PDF parsing | PyMuPDF |
-| Keyword search | `rank-bm25` |
-| Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`) |
+| Keyword search | `rank-bm25` (with Lucene's term weighting) |
+| Embeddings | `sentence-transformers` (`BAAI/bge-small-en-v1.5`, 512-token input) |
 | Vector index | FAISS (`IndexFlatIP`, cosine similarity) |
 | Reranker | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | LLM | Google Gemini (`google-genai`) |
@@ -87,8 +87,10 @@ personal-research-assistant/
 │   ├── library.py           # add a paper: fetch metadata, save, download PDF
 │   ├── document_handler.py  # download PDFs, extract text page by page
 │   ├── chunker.py           # page-aware overlapping chunks
-│   ├── embeddings.py        # sentence-transformers wrapper
-│   ├── retriever.py         # BM25, dense, hybrid fusion, reranking
+│   ├── embeddings.py        # sentence-transformers wrapper (vectors + token counts)
+│   ├── vector_index.py      # FAISS index, rebuilt from the database when it changes
+│   ├── retriever.py         # BM25, hybrid fusion (RRF), reranking
+│   ├── reranker.py          # cross-encoder that re-scores the best candidates
 │   ├── llm.py               # Gemini client wrapper
 │   ├── rag.py               # retrieve → prompt → cited answer
 │   ├── summarizer.py        # structured paper summaries
@@ -127,11 +129,16 @@ Get a free API key from [Google AI Studio](https://aistudio.google.com/).
 GEMINI_API_KEY=your-key-here
 GEMINI_MODEL=                 # any current Gemini model
 
-EMBEDDING_MODEL=all-MiniLM-L6-v2
+EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
-CHUNK_SIZE=600                # tokens
-CHUNK_OVERLAP=100
+CHUNK_SIZE=auto               # tokens; auto = largest chunk every model reads whole (max 512)
+CHUNK_OVERLAP=auto            # tokens; auto = 20% of the chunk size
 TOP_K=5
+
+RETRIEVAL_CANDIDATES=30       # chunks each method (keywords, meaning) proposes
+RERANK_CANDIDATES=20          # best fused candidates the reranker re-scores
+RRF_K=60                      # Reciprocal Rank Fusion constant
+RERANK_QUERY_TOKENS=64        # room kept for the question in the reranker
 ```
 
 ---
@@ -153,6 +160,15 @@ python -m app.main add 1706.03762 --no-download   # metadata only
 
 # List the library
 python -m app.main list
+
+# Search your library: keywords + meaning, then reranked (optionally only some papers)
+python -m app.main find "why are dot products scaled" -k 5
+python -m app.main find "dropout rate" --papers 1706.03762 --full
+python -m app.main find "dropout rate" --mode dense --no-rerank   # compare: meaning only, no reranker
+
+# Inspect or rebuild a paper's chunks and embeddings (adding a paper does this automatically)
+python -m app.main chunks 1706.03762 --limit 5
+python -m app.main chunk            # re-chunk every paper, e.g. after changing CHUNK_SIZE
 
 # Ask a question across the whole library
 python -m app.main ask "Why does the Transformer scale dot products by 1/sqrt(d_k)?"
@@ -227,7 +243,7 @@ The benchmark (`eval/questions.jsonl`) holds hand-written questions over a fixed
 | Gemini + full paper in prompt | — | — | — | — |
 | Gemini + RAG (top-5 passages) | — | — | — | — |
 
-Ablations: chunk size (300 / 600 / 1000 tokens) and top-k (3 / 5 / 10).
+Ablations: embedding model (`all-MiniLM-L6-v2` vs `bge-small-en-v1.5`), chunk size (128 / 256 / 384 / 510 tokens), query prefix on/off, and top-k (3 / 5 / 10).
 
 ---
 
@@ -235,7 +251,9 @@ Ablations: chunk size (300 / 600 / 1000 tokens) and top-k (3 / 5 / 10).
 
 - **Why RAG when Gemini already knows a lot?** On its own, Gemini may not know a recent or niche paper, and it recalls details (numbers, hyperparameters) unreliably. With RAG it reads the actual text, and every claim can be checked against a cited page.
 - **Why RAG instead of pasting the whole paper into the prompt?** Gemini's context window can hold one full paper, but not a whole library on every question. Retrieval picks the right passages across many papers and keeps each prompt small, fast and cheap. The benchmark compares the two approaches directly.
+- **Why is chunk size tied to the embedding model?** An embedding model reads a fixed number of tokens and silently ignores the rest, so a chunk longer than that is only partly searchable. Chunks are measured with the model's own tokenizer and default to its full limit; bigger isn't automatically better (one vector for a long passage gets blurry, and citations get vague), so the best size is measured in the benchmark.
 - **Why hybrid retrieval?** BM25 catches exact terms (model names, equations, acronyms) that embeddings miss. Embeddings catch paraphrases that BM25 misses. Fusing the two beats either alone, and the benchmark measures by how much.
+- **Why Lucene's BM25 weighting?** The `rank-bm25` default gives a word that appears in more than half the chunks a negative weight, so a chunk containing a common but relevant word ("attention" in a library of transformer papers) scored below chunks without it. Lucene's formula is always positive.
 - **Why a reranker?** First-stage retrieval is tuned for recall. A cross-encoder reads the question and each passage together, which is far more accurate at choosing the final top 5.
 - **Why run retrieval locally?** Embedding and searching papers on your own machine costs nothing, and only the few passages needed for an answer are sent to the API.
 - **Why no framework?** Each step is small enough to write directly, which keeps it easy to debug, test and explain.
@@ -247,6 +265,7 @@ Ablations: chunk size (300 / 600 / 1000 tokens) and top-k (3 / 5 / 10).
 - Text extraction only: figures, tables and equations rendered as images are not understood.
 - Answers and summaries need internet access and a Gemini API key, and are subject to the free tier's rate limits.
 - Scanned PDFs without a text layer need OCR, which is not included.
+- Header text at the top of first pages (copyright notices, author emails) and the reference list currently become chunks like any other text, and can take up places in search results; removing them is on the roadmap (6b).
 
 ---
 
@@ -259,9 +278,10 @@ Ablations: chunk size (300 / 600 / 1000 tokens) and top-k (3 / 5 / 10).
 | 3 | Keyword search (TF-IDF prototype) | ✅ Done, to become the BM25 half of hybrid search |
 | 4 | Project cleanup: config, `.env`, requirements, `data/` folder | ✅ Done |
 | 5 | arXiv search client and extended database schema | ✅ Done |
-| 6 | Page-aware chunking | ⬜ |
-| 7 | Dense embeddings and FAISS index (saved to disk) | ⬜ |
-| 8 | Hybrid retrieval (BM25 + dense + RRF) and reranker | ⬜ |
+| 6 | Page-aware chunking | ✅ Done |
+| 6b | Remove noise from chunks: page-header text (copyright notices, author emails) and reference lists | ⬜ Planned: measure its effect with the benchmark |
+| 7 | Dense embeddings and FAISS index (saved to disk) | ✅ Done: `find` searches the library by meaning |
+| 8 | Hybrid retrieval (BM25 + dense + RRF) and reranker | ✅ Done: `find` uses hybrid + reranker by default |
 | 9 | Gemini client wrapper | ⬜ |
 | 10 | RAG answers with page citations | ⬜ |
 | 11 | Questions across several papers | ⬜ |

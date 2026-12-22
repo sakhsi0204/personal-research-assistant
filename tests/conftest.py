@@ -98,3 +98,106 @@ def no_real_arxiv(monkeypatch):
     """Every test starts with arXiv access blocked; tests opt in to a FakeClient."""
     from app import arxiv_client
     monkeypatch.setattr(arxiv_client, "_client", _NoNetworkClient())
+
+
+# ---------- fake embedding model (fast, deterministic, no download) ----------
+
+import re as _re
+import zlib
+
+import numpy as np
+
+
+class FakeEmbedder:
+    """Stands in for embeddings.Embedder.
+
+    Vectors are bag-of-words hashes, so texts sharing words are similar.
+    Every word counts as one token.
+    """
+
+    model_name = "fake-model"
+    dimension = 64
+    max_tokens = 254
+
+    def __init__(self):
+        self.encoded = []   # every batch of texts passed to encode()
+
+    query_prefix = ""
+
+    def count_tokens(self, word):
+        return 1
+
+    def count_text_tokens(self, text):
+        return sum(self.count_tokens(word) for word in text.split())
+
+    def encode_query(self, query):
+        return self.encode([self.query_prefix + query])[0]
+
+    def encode(self, texts, batch_size=32):
+        texts = list(texts)
+        self.encoded.append(texts)
+        vectors = np.zeros((len(texts), self.dimension), dtype=np.float32)
+        for row, text in enumerate(texts):
+            for word in _re.findall(r"[a-z0-9]+", text.lower()):
+                vectors[row, zlib.crc32(word.encode()) % self.dimension] += 1.0
+            norm = np.linalg.norm(vectors[row])
+            if norm:
+                vectors[row] /= norm
+        return vectors
+
+
+@pytest.fixture(autouse=True)
+def fake_embedder(monkeypatch):
+    """Every test uses the fake model; tests marked `real_model` opt out."""
+    from app import embeddings, vector_index
+    monkeypatch.setattr(vector_index, "_indexes", {})
+    embedder = FakeEmbedder()
+    monkeypatch.setattr(embeddings, "_embedder", embedder)
+    return embedder
+
+
+# ---------- fake reranker (fast, deterministic, no download) ----------
+
+class FakeReranker:
+    """Stands in for reranker.Reranker: score = distinct question words in the text."""
+
+    max_tokens = 512
+
+    def __init__(self, model_name):
+        self.model_name = model_name
+        self.calls = []     # (question, texts) for every score() call
+
+    @property
+    def max_chunk_tokens(self):
+        from app import config
+        return self.max_tokens - 3 - config.RERANK_QUERY_TOKENS
+
+    def count_tokens(self, word):
+        return 1
+
+    def trim_query(self, query):
+        from app import config
+        return " ".join(query.split()[:config.RERANK_QUERY_TOKENS])
+
+    def score(self, query, texts):
+        texts = list(texts)
+        self.calls.append((query, texts))
+        words = set(_re.findall(r"[a-z0-9]+", query.lower()))
+        return np.array([len(words & set(_re.findall(r"[a-z0-9]+", t.lower()))) for t in texts],
+                        dtype=np.float32)
+
+
+@pytest.fixture(autouse=True)
+def fake_reranker(monkeypatch):
+    """Every test uses the fake reranker instead of downloading the real one."""
+    from app import config, reranker
+    fake = FakeReranker(config.RERANKER_MODEL)
+    monkeypatch.setattr(reranker, "_reranker", fake)
+    return fake
+
+
+@pytest.fixture
+def no_reranker(monkeypatch):
+    """Turn reranking off (RERANKER_MODEL empty)."""
+    from app import config
+    monkeypatch.setattr(config, "RERANKER_MODEL", "")

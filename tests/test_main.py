@@ -208,3 +208,139 @@ def test_search_says_when_results_are_loose_matches(monkeypatch, capsys):
                         lambda q, max_results: SearchOutcome([PAPER], used_fallback=True))
     main(["search", "x"])
     assert "No paper matched all your words" in capsys.readouterr().out
+
+
+# ---------- chunk / chunks commands ----------
+
+def test_add_reports_chunk_count(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    assert "chunks)" in capsys.readouterr().out
+
+
+def test_list_shows_chunk_count(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    capsys.readouterr()
+    main(["list"])
+    assert "PDF ✓ · 1 chunks" in capsys.readouterr().out
+
+
+def test_chunk_all_papers(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    capsys.readouterr()
+    assert main(["chunk"]) == 0
+    assert "✓ [1706.03762] 1 chunks" in capsys.readouterr().out
+
+
+def test_chunk_with_empty_library(tmp_data_dir, capsys):
+    assert main(["chunk"]) == 0
+    assert "No papers with PDFs" in capsys.readouterr().out
+
+
+def test_chunk_reports_problems(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "--no-download", "1706.03762"])
+    capsys.readouterr()
+    assert main(["chunk", "1706.03762", "2005.11401", "bad-id"]) == 1
+    err = capsys.readouterr().err
+    assert "✗ 1706.03762: 1706.03762 has no downloaded PDF" in err
+    assert "✗ 2005.11401: no saved paper" in err
+    assert "✗ bad-id: not a valid arXiv ID" in err
+
+
+def test_chunks_shows_text_and_pages(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    capsys.readouterr()
+    assert main(["chunks", "1706.03762"]) == 0
+    out = capsys.readouterr().out
+    assert "1 chunks" in out
+    assert "#0  pp.1-3" in out
+    assert "Transformers use self attention" in out
+
+
+def test_chunks_limit(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    library.chunk_paper("1706.03762", chunk_size=5, overlap=0)
+    capsys.readouterr()
+    main(["chunks", "1706.03762", "--limit", "1"])
+    out = capsys.readouterr().out
+    assert "#0" in out and "#1" not in out
+    assert "more (use --limit" in out
+
+
+def test_chunks_paper_not_in_library(tmp_data_dir, capsys):
+    assert main(["chunks", "1706.03762"]) == 1
+    assert "not in your library" in capsys.readouterr().err
+
+
+def test_chunks_paper_without_chunks(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "--no-download", "1706.03762"])
+    capsys.readouterr()
+    assert main(["chunks", "1706.03762"]) == 0
+    assert "has no chunks yet" in capsys.readouterr().out
+
+
+# ---------- find ----------
+
+def test_find_shows_matching_chunks(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    capsys.readouterr()
+    assert main(["find", "self attention sequences"]) == 0
+    out = capsys.readouterr().out
+    assert "1. [1706.03762] Attention Is All You Need" in out
+    assert "pp.1-3" in out and "reranker score" in out
+    assert "found by keywords #1 · meaning #1" in out
+
+
+def test_find_limited_to_papers(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    capsys.readouterr()
+    assert main(["find", "attention", "--papers", "https://arxiv.org/abs/1706.03762v7"]) == 0
+    assert "[1706.03762]" in capsys.readouterr().out
+
+
+def test_find_paper_not_in_library(tmp_data_dir, capsys):
+    assert main(["find", "attention", "--papers", "1706.03762"]) == 1
+    assert "not in your library" in capsys.readouterr().err
+
+
+def test_find_in_empty_library(tmp_data_dir, capsys):
+    assert main(["find", "anything"]) == 0
+    assert "No matching chunks" in capsys.readouterr().out
+
+
+def test_find_warns_about_chunks_without_embeddings(tmp_data_dir, fake_arxiv, capsys):
+    from app.chunker import Chunk
+    main(["add", "1706.03762"])
+    database.replace_chunks(database.get_paper("1706.03762")["id"], [Chunk(0, "Unembedded.", 1, 1)])
+    capsys.readouterr()
+    main(["find", "anything"])
+    assert "1 chunks are not embedded yet" in capsys.readouterr().err
+
+
+def test_find_full_and_top_k(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    library.chunk_paper("1706.03762", chunk_size=5, overlap=0)
+    capsys.readouterr()
+    main(["find", "attention", "-k", "2", "--full"])
+    out = capsys.readouterr().out
+    assert "1. [" in out and "2. [" in out and "3. [" not in out
+
+
+def test_find_keyword_mode(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    capsys.readouterr()
+    assert main(["find", "self attention", "--mode", "bm25"]) == 0
+    out = capsys.readouterr().out
+    assert "found by keywords #1" in out and "meaning" not in out
+
+
+def test_find_without_reranker(tmp_data_dir, fake_arxiv, capsys):
+    main(["add", "1706.03762"])
+    capsys.readouterr()
+    main(["find", "self attention", "--no-rerank"])
+    out = capsys.readouterr().out
+    assert "reranker score" not in out and "score" in out
+
+
+def test_find_rejects_unknown_mode():
+    with pytest.raises(SystemExit):
+        main(["find", "x", "--mode", "magic"])
