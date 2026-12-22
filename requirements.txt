@@ -1,3 +1,20 @@
-PyMuPDF
-faiss-cpu
+# Paper source and parsing
+arxiv
+pymupdf
+
+# Retrieval
 numpy
+scikit-learn
+rank-bm25
+sentence-transformers
+faiss-cpu
+
+# Generation
+google-genai
+
+# App
+python-dotenv
+streamlit
+
+# Testing
+pytest

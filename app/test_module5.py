@@ -1,4 +1,4 @@
-from vector_manager import VectorManager
+from app.vector_manager import VectorManager
 
 chunks = [
     "Transformers are deep learning models used in NLP.",

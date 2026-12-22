@@ -1,3 +1,14 @@
+# Python
 __pycache__/
 *.pyc
-pdf_cache/
+.venv/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Local data: PDFs, extracted text, indexes, database
+data/
+
+# OS
+.DS_Store

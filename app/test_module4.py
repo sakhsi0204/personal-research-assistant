@@ -1,4 +1,5 @@
-from document_handler import *
+from app import config
+from app.document_handler import download_pdf, extract_text, get_pdf_stats, save_text
 
 pdf_url = "https://arxiv.org/pdf/1706.03762.pdf"
 
@@ -21,5 +22,5 @@ print(stats)
 
 save_text(
     page_texts,
-    "paper_text.txt"
+    config.TEXT_DIR / "attention_is_all_you_need.txt"
 )

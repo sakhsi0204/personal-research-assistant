@@ -1,9 +1,13 @@
 import sqlite3
 
-DB_NAME = "database/research_papers.db"
+from app import config
+
+DB_NAME = config.DB_PATH
 
 
 def create_database():
+
+    config.ensure_dirs()
 
     conn = sqlite3.connect(DB_NAME)
 

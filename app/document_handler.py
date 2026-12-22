@@ -1,29 +1,39 @@
-import fitz
 import urllib.request
-import os
 
-PDF_FOLDER = "pdf_cache"
+import pymupdf
+
+from app import config
 
 
 def download_pdf(pdf_url, filename):
-    try:
-        if not os.path.exists(PDF_FOLDER):
-            os.makedirs(PDF_FOLDER)
+    """Download a PDF into data/pdfs/ and return its path.
 
-        filepath = os.path.join(PDF_FOLDER, filename)
+    Skips the download if the file is already there.
+    Raises an exception if the download fails.
+    """
+    config.ensure_dirs()
 
-        urllib.request.urlretrieve(pdf_url, filepath)
+    filepath = config.PDF_DIR / filename
 
-        print(f"Downloaded: {filename}")
-
+    if filepath.exists():
+        print(f"Already downloaded: {filename}")
         return filepath
 
-    except Exception as e:
-        print("Download Error:", e)
+    try:
+        urllib.request.urlretrieve(pdf_url, filepath)
+    except Exception:
+        # Don't leave a half-written file behind
+        filepath.unlink(missing_ok=True)
+        raise
+
+    print(f"Downloaded: {filename}")
+
+    return filepath
+
 
 def extract_text(pdf_path):
 
-    doc = fitz.open(pdf_path)
+    doc = pymupdf.open(pdf_path)
 
     page_texts = {}
 
