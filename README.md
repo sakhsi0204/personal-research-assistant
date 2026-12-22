@@ -84,6 +84,7 @@ personal-research-assistant/
 │   ├── config.py            # settings loaded from .env
 │   ├── arxiv_client.py      # search arXiv, fetch metadata
 │   ├── database.py          # SQLite: papers, chunks, summaries
+│   ├── library.py           # add a paper: fetch metadata, save, download PDF
 │   ├── document_handler.py  # download PDFs, extract text page by page
 │   ├── chunker.py           # page-aware overlapping chunks
 │   ├── embeddings.py        # sentence-transformers wrapper
@@ -140,11 +141,15 @@ TOP_K=5
 ### Command line
 
 ```bash
-# Search arXiv
+# Search arXiv (plain words must all match; arXiv syntax like ti:, au:, "phrases" also works)
 python -m app.main search "retrieval augmented generation"
+python -m app.main search 'ti:attention AND au:vaswani' -n 5
+# Results open one at a time, best match first:
+#   [n]ext  [p]revious  [a]dd to library  [q]uit   (--all prints a plain list instead)
 
-# Add a paper to the library (downloads, parses, indexes)
-python -m app.main add 1706.03762
+# Add papers by arXiv ID or URL (downloads, parses, indexes); safe to repeat
+python -m app.main add 1706.03762 https://arxiv.org/abs/2005.11401
+python -m app.main add 1706.03762 --no-download   # metadata only
 
 # List the library
 python -m app.main list
@@ -182,6 +187,14 @@ streamlit run dashboard/streamlit_app.py
 ```bash
 python -m eval.run_eval
 ```
+
+### Tests
+
+```bash
+pytest
+```
+
+Tests use a temporary data folder and a generated PDF, so they need no network and never touch your real library.
 
 ---
 
@@ -245,7 +258,7 @@ Ablations: chunk size (300 / 600 / 1000 tokens) and top-k (3 / 5 / 10).
 | 2 | SQLite paper storage (basic schema) | ✅ Done |
 | 3 | Keyword search (TF-IDF prototype) | ✅ Done, to become the BM25 half of hybrid search |
 | 4 | Project cleanup: config, `.env`, requirements, `data/` folder | ✅ Done |
-| 5 | arXiv search client and extended database schema | ⬜ |
+| 5 | arXiv search client and extended database schema | ✅ Done |
 | 6 | Page-aware chunking | ⬜ |
 | 7 | Dense embeddings and FAISS index (saved to disk) | ⬜ |
 | 8 | Hybrid retrieval (BM25 + dense + RRF) and reranker | ⬜ |
@@ -254,9 +267,9 @@ Ablations: chunk size (300 / 600 / 1000 tokens) and top-k (3 / 5 / 10).
 | 11 | Questions across several papers | ⬜ |
 | 12 | Structured summaries | ⬜ |
 | 13 | Evaluation benchmark and results | ⬜ |
-| 14 | Command-line interface (`main.py`) | ⬜ |
+| 14 | Command-line interface (`main.py`) | 🟡 Started: `search`, `add`, `list` work |
 | 15 | Streamlit dashboard | ⬜ |
-| 16 | pytest suite | ⬜ |
+| 16 | pytest suite | 🟡 Started: covers all existing modules; grows with each step |
 
 ---
 

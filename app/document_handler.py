@@ -1,4 +1,5 @@
 import urllib.request
+from pathlib import Path
 
 import pymupdf
 
@@ -11,6 +12,12 @@ def download_pdf(pdf_url, filename):
     Skips the download if the file is already there.
     Raises an exception if the download fails.
     """
+    if not filename.endswith(".pdf"):
+        raise ValueError(f"filename must end with .pdf: {filename!r}")
+
+    if "/" in filename or "\\" in filename or filename.startswith("."):
+        raise ValueError(f"filename must be a plain file name: {filename!r}")
+
     config.ensure_dirs()
 
     filepath = config.PDF_DIR / filename
@@ -32,6 +39,10 @@ def download_pdf(pdf_url, filename):
 
 
 def extract_text(pdf_path):
+    """Return {page_number: text}, with pages numbered from 1."""
+
+    if not Path(pdf_path).is_file():
+        raise FileNotFoundError(f"PDF not found: {pdf_path}")
 
     doc = pymupdf.open(pdf_path)
 
