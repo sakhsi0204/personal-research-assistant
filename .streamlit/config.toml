@@ -1,0 +1,45 @@
+# Dashboard theme: Hallmark "Console" (see dashboard/style/console.css for the
+# design record). Colours are the OKLCH tokens of dashboard/style/tokens.css in hex,
+# because Streamlit's theme takes hex. Amber means you (your question, the main
+# action); cool blue means the instrument (citations, pages, IDs, timings).
+
+[theme]
+base = "dark"
+primaryColor = "#f7b83d"                 # --color-accent
+backgroundColor = "#0d1013"              # --color-paper
+secondaryBackgroundColor = "#15191c"     # --color-paper-2
+textColor = "#eceff2"                    # --color-ink
+borderColor = "#6c7278"                  # --color-field-edge (3.9:1 on paper; inputs need 3:1)
+linkColor = "#6ebcfc"                    # --color-cool
+codeTextColor = "#6ebcfc"
+codeBackgroundColor = "#06080b"          # --color-paper-3
+blueColor = "#6ebcfc"
+blueTextColor = "#6ebcfc"
+blueBackgroundColor = "#142e43"          # --color-cool-soft
+orangeColor = "#f7b83d"
+orangeTextColor = "#f7b83d"
+orangeBackgroundColor = "#38280a"        # --color-accent-soft
+yellowColor = "#f7b83d"
+yellowTextColor = "#f7b83d"
+yellowBackgroundColor = "#38280a"
+greenColor = "#61cb7c"
+greenTextColor = "#61cb7c"
+greenBackgroundColor = "#162519"         # --color-ok-soft
+redColor = "#f66d67"
+redTextColor = "#f66d67"
+redBackgroundColor = "#2f1a18"           # --color-bad-soft
+grayColor = "#9da2a8"                    # --color-muted
+grayTextColor = "#9da2a8"
+font = "Host Grotesk:https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&display=swap"
+headingFont = "Host Grotesk"
+codeFont = "Atkinson Hyperlegible Mono:https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap"
+headingFontWeights = 500
+baseRadius = "6px"
+buttonRadius = "6px"
+showWidgetBorder = true
+
+[client]
+toolbarMode = "minimal"                  # no Deploy button in a personal tool
+
+[browser]
+gatherUsageStats = false

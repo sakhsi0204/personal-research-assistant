@@ -96,8 +96,11 @@ personal-research-assistant/
 │   ├── rag.py               # retrieve → prompt → cited answer
 │   ├── summarizer.py        # structured paper summaries
 │   └── main.py              # command-line entry point
+├── .streamlit/config.toml   # dashboard theme (colours, fonts)
 ├── dashboard/
-│   └── streamlit_app.py     # Search / Library / Ask tabs
+│   ├── streamlit_app.py     # Ask / Library / Search tabs
+│   ├── helpers.py           # text shown in the dashboard (pure, unit-tested)
+│   └── style/               # dashboard stylesheet (tokens, base, console.css)
 ├── eval/
 │   ├── questions.jsonl      # hand-written benchmark: question, reference answer, paper, quoted evidence + page
 │   ├── qasper.jsonl         # questions imported from QASPER (built by import_qasper.py)
@@ -226,9 +229,13 @@ Every `[n]` is checked against the passages that were actually sent: a number th
 streamlit run dashboard/streamlit_app.py
 ```
 
-- **Search:** query arXiv and add papers with one click.
-- **Library:** browse saved papers and their summaries.
-- **Ask:** chat with the library; each answer shows its cited passages.
+Opens at http://localhost:8501. The search models load once per server, so questions after the first skip the CLI's ~5 s start-up.
+
+- **Ask** (opens first): chat with the library, or with chosen papers. Each answer's `[n]` citations point into a sources list with page numbers. Options set the number of passages, Gemini query rewriting, and whether to show passages that weren't cited.
+- **Library:** filter saved papers; summarize, rewrite a summary, or remove a paper (asks first).
+- **Search:** query arXiv and add a result with one click; it is downloaded, chunked and indexed.
+
+The look lives in `.streamlit/config.toml` (Streamlit's theme: colours and fonts) and `dashboard/style/` (the stylesheet the app loads). Amber marks you and the main action; blue marks what the system measured (IDs, pages, citations, timings).
 
 ### Evaluation
 
@@ -394,7 +401,7 @@ The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, tempera
 | 12 | Structured summaries | ✅ Done: `summarize` writes, checks and saves page-cited summaries |
 | 13 | Evaluation benchmark and results | ✅ Done: 30-paper benchmark library, 54 hand-written + 82 QASPER questions; default retrieval best on QASPER (Recall@5 0.81); RAG 88% correct at 1/7 the tokens of the whole paper. Answer run on QASPER pending (daily API limit) |
 | 14 | Command-line interface (`main.py`) | ✅ Done: `search`, `add`, `list`, `show`, `remove`, `find`, `chunk(s)`, `ask`, `summarize`, `models` |
-| 15 | Streamlit dashboard | ⬜ |
+| 15 | Streamlit dashboard | ✅ |
 | 16 | pytest suite | 🟡 Started: covers all existing modules; grows with each step |
 
 ---

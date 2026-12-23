@@ -1,0 +1,339 @@
+{
+  "version": 1,
+  "targets": [
+    "dashboard",
+    ".streamlit/config.toml"
+  ],
+  "items": [
+    {
+      "kind": "file",
+      "value": "dashboard/style/base.css",
+      "file": "dashboard/style/base.css",
+      "line": 1
+    },
+    {
+      "kind": "file",
+      "value": "dashboard/style/console.css",
+      "file": "dashboard/style/console.css",
+      "line": 1
+    },
+    {
+      "kind": "testid",
+      "value": "stHeader",
+      "line": 25,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stToolbar",
+      "line": 26,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stDecoration",
+      "line": 27,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMainBlockContainer",
+      "line": 29,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stTab",
+      "line": 57,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stTab",
+      "line": 58,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stTab",
+      "line": 59,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stTab",
+      "line": 60,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stTab",
+      "line": 60,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stTab",
+      "line": 62,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-secondary",
+      "line": 73,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-secondaryFormSubmit",
+      "line": 73,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-secondary",
+      "line": 76,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-secondaryFormSubmit",
+      "line": 76,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-primary",
+      "line": 79,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-primaryFormSubmit",
+      "line": 79,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-primary",
+      "line": 82,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-primaryFormSubmit",
+      "line": 82,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-tertiary",
+      "line": 85,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stBaseButton-tertiary",
+      "line": 86,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stNumberInput",
+      "line": 95,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatInput",
+      "line": 98,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatInput",
+      "line": 99,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatInput",
+      "line": 100,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatInputSubmitButton",
+      "line": 101,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stWidgetLabel",
+      "line": 106,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stCaptionContainer",
+      "line": 107,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stExpander",
+      "line": 111,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stExpander",
+      "line": 112,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stExpander",
+      "line": 113,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stExpander",
+      "line": 114,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stExpander",
+      "line": 115,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stVerticalBlockBorderWrapper",
+      "line": 117,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stForm",
+      "line": 118,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stAlert",
+      "line": 120,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 127,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stExpanderDetails",
+      "line": 128,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 128,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 131,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stCaptionContainer",
+      "line": 131,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stText",
+      "line": 135,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 136,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 137,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 138,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatMessage",
+      "line": 142,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatMessageAvatarUser",
+      "line": 143,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatMessageAvatarAssistant",
+      "line": 144,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stChatMessage",
+      "line": 145,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 145,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stTab",
+      "line": 152,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stExpander",
+      "line": 152,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "testid",
+      "value": "stMarkdownContainer",
+      "line": 152,
+      "file": "dashboard/style/console.css"
+    },
+    {
+      "kind": "file",
+      "value": "dashboard/style/tokens.css",
+      "file": "dashboard/style/tokens.css",
+      "line": 1
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 2/3, seed research-workspace-asking-cited-4197·817d9c80·2026-12-23·r0) · redesign: full
+ * nav: top bar (wordmark, library count, key state) over tabs Ask, Library, Search · signature: the cited answer, its [n] marks in the measured face over a sources ledger · states: loading (spinners), empty, error, full on all three tabs · console: graphite
+ * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H3 E4 S3 R4 V4 · weakest: S (Streamlit owns the widget markup), so the signature lives in what the app writes: the citations and the ledger, styled through stable data-testid hooks */
+/* Hallmark · answered: 44d, the content column is capped at --app-measure and centred; Streamlit's own wide layout supplies the gutters */
+/* Hallmark · recorded 40 (not passed): the chat textarea's edge is drawn 4 levels up, on Streamlit's chat box, 1px --color-field-edge at 3.9:1 on paper; sloplint reads 3 levels, so it reports 1.00:1. Moving the edge onto the textarea would put the send button outside the field */
+/* Hallmark · waive 39b · input inside [data-baseweb="select"], the select box itself 40px · the 28px input is the typing slot inside the multiselect */
+/* Hallmark · waive 72 · details collapsed, its body hidden · the overflow measured is a collapsed expander's hidden body, not visible text */
+/* Hallmark · dropped #personal-research-assistant, #search-ar-xiv, #your-library-4-papers, #ask-your-papers · Streamlit's automatic anchors of the headings dropped below; nothing linked to them */
+/* Hallmark · dropped personal research assistant, search arxiv, your library (4 papers), ask your papers · the giant title and per-tab headings repeated the tab names; the top bar names the app and carries the library count */
+/* Hallmark · answered: 48, colours reach Streamlit's widgets through .streamlit/config.toml, the same tokens in hex, because its theme takes no CSS variables */
+@import url("./tokens.css");
+@import url("./base.css");
+
+/* helpers.stylesheet() inlines the two imports above (inline CSS can't follow a relative @import; and st.html's sanitizer drops a stylesheet whose text holds a less-than sign before a letter, so none may appear in this file). */
+
+:root {
+  --app-measure: 1040px;
+  --color-field-edge: oklch(55% 0.012 250);   /* input and panel edges: 3.9:1 on paper, above the 3:1 non-text bar */
+  --bar-height: 56px;
+}
+
+/* ---------- shell ---------- */
+
+[data-testid="stHeader"] { background: transparent; height: 0; }
+[data-testid="stToolbar"] { right: var(--space-md); top: var(--space-xs); }
+[data-testid="stDecoration"] { display: none; }
+
+[data-testid="stMainBlockContainer"], .block-container {
+  max-width: var(--app-measure);
+  margin-inline: auto;
+  padding-top: var(--space-md);
+  padding-bottom: var(--space-2xl);
+}
+
+.app-bar {
+  display: flex; align-items: center; gap: var(--space-lg);
+  min-height: var(--bar-height);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  font-family: var(--font-body);
+}
+.app-bar__name { margin: 0; font-size: var(--text-lg); font-weight: 500; letter-spacing: -0.01em; color: var(--color-ink); max-width: none; }
+.app-bar .app-bar__facts { padding-inline-start: 0; }
+.app-bar__facts { display: flex; gap: var(--space-lg); margin: 0 0 0 auto; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-muted); }
+.app-bar__facts li { display: flex; gap: var(--space-xs); align-items: baseline; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .app-bar { flex-wrap: wrap; row-gap: var(--space-2xs); padding-bottom: var(--space-sm); }
+  .app-bar__facts { margin-left: 0; width: 100%; }
+}
+.measured { font-family: var(--font-outlier); font-variant-numeric: tabular-nums slashed-zero; color: var(--color-cool); }
+.app-bar__key--missing { color: var(--color-accent); }
+
+/* ---------- tabs ---------- */
+
+[data-baseweb="tab-list"] { gap: var(--space-lg); border-bottom: var(--rule-hair) solid var(--color-rule); }
+[data-baseweb="tab-border"] { display: none; }
+[data-testid="stTab"] { min-height: 44px; padding: 0; cursor: pointer; color: var(--color-muted); background: transparent; transition: color var(--dur-micro) var(--ease-out); }
+[data-testid="stTab"] p { font-size: var(--text-md); font-weight: 500; }
+[data-testid="stTab"]:hover { color: var(--color-ink); }
+[data-testid="stTab"][aria-selected="true"], [data-testid="stTab"][data-selected] { color: var(--color-ink); }
+[data-baseweb="tab-highlight"] { background: var(--color-accent); height: 2px; }
+[data-testid="stTab"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; box-shadow: none; }
+
+/* ---------- controls ---------- */
+
+[data-testid^="stBaseButton"] {
+  min-height: 40px; border-radius: var(--radius-pill); font-weight: 500;
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+}
+[data-testid^="stBaseButton"]:active:not(:disabled) { transform: translateY(1px); }
+[data-testid^="stBaseButton"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; box-shadow: none; }
+[data-testid^="stBaseButton"]:disabled { opacity: 0.55; cursor: not-allowed; }
+[data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-secondaryFormSubmit"] {
+  background: var(--color-paper-2); border: var(--rule-hair) solid var(--color-rule-2); color: var(--color-ink);
+}
+[data-testid="stBaseButton-secondary"]:hover:not(:disabled), [data-testid="stBaseButton-secondaryFormSubmit"]:hover:not(:disabled) {
+  border-color: var(--color-ink-2); color: var(--color-ink); background: var(--color-paper);
+}
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {
+  background: var(--color-accent); border: var(--rule-hair) solid var(--color-accent); color: var(--color-accent-ink);
+}
+[data-testid="stBaseButton-primary"]:hover:not(:disabled), [data-testid="stBaseButton-primaryFormSubmit"]:hover:not(:disabled) {
+  background: var(--color-ink); border-color: var(--color-ink); color: var(--color-paper);
+}
+[data-testid="stBaseButton-tertiary"] { color: var(--color-muted); }
+[data-testid="stBaseButton-tertiary"]:hover:not(:disabled) { color: var(--color-ink); }
+
+[data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="select"] > div, [data-baseweb="textarea"] {
+  background: var(--color-paper-3); border-color: var(--color-field-edge); border-radius: var(--radius-pill);
+}
+[data-baseweb="input"]:focus-within, [data-baseweb="select"] > div:focus-within, [data-baseweb="textarea"]:focus-within {
+  outline: 2px solid var(--color-focus); outline-offset: 2px; border-color: var(--color-field-edge);
+}
+/* unslop-anything-ignore focus-removed */
+input:focus-visible, textarea:focus-visible { outline: none; }  /* the ring is on the field around it, above */
+[data-testid="stNumberInput"] button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+
+/* the chat field: Streamlit's own box (its first child) carries the edge, so there is one box, not two */
+[data-testid="stChatInput"] { background: transparent; border: 0; }
+[data-testid="stChatInput"] > div { background: var(--color-paper-3); border: var(--rule-hair) solid var(--color-field-edge); border-radius: var(--radius-card); }
+[data-testid="stChatInput"] > div:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+[data-testid="stChatInputSubmitButton"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+label[data-baseweb="checkbox"] input:focus-visible + div,
+label[data-baseweb="checkbox"]:has(input:focus-visible) > div:first-of-type { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+[data-testid="stWidgetLabel"] p { font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); }
+[data-testid="stCaptionContainer"] { color: var(--color-muted); font-size: var(--text-sm); opacity: 1; }  /* Streamlit dims captions to 0.6: 3.4:1 */
+[data-testid="stMain"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }  /* Tab lands here (tabindex=0) */
+
+/* ---------- surfaces: hairline panels, no shadow ---------- */
+
+[data-testid="stExpander"] details { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); }
+[data-testid="stExpander"] summary { min-height: 44px; border-radius: var(--radius-card); transition: background-color var(--dur-micro) var(--ease-out); }
+[data-testid="stExpander"] summary:hover { background: var(--color-paper-2); }
+[data-testid="stExpander"] summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+[data-testid="stExpander"] details[open] > summary { border-bottom: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card) var(--radius-card) 0 0; }
+
+[data-testid="stVerticalBlockBorderWrapper"] { border-color: var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); color: var(--color-ink); }
+[data-testid="stForm"] { border: 0; padding: 0; }
+
+[data-testid="stAlert"] > div { border-radius: var(--radius-pill); }
+
+/* search results: ruled rows, so the Abstract expander is the only panel (no panel inside a panel) */
+[class*="st-key-result_"] { border-top: var(--rule-hair) solid var(--color-rule); padding-top: var(--space-md); padding-bottom: var(--space-sm); }
+[class*="st-key-actions_"] { gap: var(--space-sm); }
+
+/* the library: one surface divided by 1px rules (Console), not a separate box per paper */
+.st-key-library_list { gap: 0; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); overflow: clip; }
+.st-key-library_list [data-testid="stExpander"] details { border: 0; border-radius: 0; }
+.st-key-library_list [data-testid="stExpander"] summary { border-radius: 0; }
+.st-key-library_list > div + div [data-testid="stExpander"] details { border-top: var(--rule-hair) solid var(--color-rule); }
+
+/* one weight for heads and emphasis: Host Grotesk is loaded at 400 and 500, so bold would be synthesised */
+[data-testid="stMarkdownContainer"] strong { font-weight: 500; color: var(--color-ink); }
+[data-testid="stExpanderDetails"] [data-testid="stMarkdownContainer"] p { color: var(--color-ink-2); }
+
+/* the measured face: arXiv IDs, page refs, citations, passage text */
+[data-testid="stMarkdownContainer"] code, [data-testid="stCaptionContainer"] code, summary code {
+  font-family: var(--font-outlier); font-size: 0.92em; color: var(--color-cool);
+  background: transparent; padding: 0; font-variant-numeric: tabular-nums slashed-zero;
+}
+[data-testid="stText"] { font-family: var(--font-outlier); font-size: var(--text-sm); line-height: 1.6; color: var(--color-ink-2); white-space: pre-wrap; }
+[data-testid="stMarkdownContainer"] a { padding-block: var(--space-3xs); color: var(--color-ink); text-decoration-color: var(--color-rule-2); transition: color var(--dur-micro) var(--ease-out); }
+[data-testid="stMarkdownContainer"] a:hover { color: var(--color-accent); }
+[data-testid="stMarkdownContainer"] a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* ---------- Ask: the question is the person's (amber), the answer and its ledger the instrument's ---------- */
+
+[data-testid="stChatMessage"] { background: transparent; padding: var(--space-md) 0; gap: var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); border-radius: 0; }
+[data-testid="stChatMessageAvatarUser"] { background: var(--color-accent-soft); color: var(--color-accent); }
+[data-testid="stChatMessageAvatarAssistant"] { background: var(--color-cool-soft); color: var(--color-cool); }
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p { max-width: 72ch; }
+
+.ledger-head { margin: var(--space-md) 0 var(--space-xs); font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); }
+.empty-state { padding: var(--space-xl) 0; color: var(--color-muted); max-width: 60ch; }
+.empty-state strong { display: block; margin-bottom: var(--space-xs); font-size: var(--text-lg); font-weight: 500; color: var(--color-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="stTab"], [data-testid^="stBaseButton"], [data-testid="stExpander"] summary, [data-testid="stMarkdownContainer"] a { transition: none; }
+}

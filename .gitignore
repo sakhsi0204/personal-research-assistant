@@ -6,9 +6,13 @@ __pycache__/
 
 # Secrets
 .env
+.streamlit/secrets.toml
 
 # Local data: PDFs, extracted text, indexes, database
 data/
 
 # OS
 .DS_Store
+
+# Design tooling (/good-design): screenshots, before/after records, theme log
+.hallmark/
