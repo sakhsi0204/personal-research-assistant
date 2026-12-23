@@ -175,7 +175,7 @@ def test_browse_add_adds_the_current_paper(tmp_data_dir, monkeypatch, capsys):
 
 
 def test_browse_add_really_saves_the_paper(tmp_data_dir, fake_arxiv, capsys):
-    paper = arxiv_client.search_papers("attention")[0]
+    paper = arxiv_client.search_arxiv("attention").papers[0]
     browse([paper], "x", read=keys("a"))
     assert database.get_paper("1706.03762")["pdf_path"]
     assert "✓ [1706.03762]" in capsys.readouterr().out
@@ -350,7 +350,7 @@ def test_find_rejects_unknown_mode():
 
 from contextlib import closing
 
-from app import config, database, retriever
+from app import database, retriever
 
 
 def _rows(table):

@@ -7,7 +7,6 @@ from app.arxiv_client import (
     plain_query,
     get_paper,
     normalize_arxiv_id,
-    search_papers,
 )
 from tests.conftest import FakeClient, make_result
 
@@ -118,18 +117,18 @@ def test_to_paper_handles_old_style_ids():
     assert paper.arxiv_id == "hep-th/9901001"
 
 
-# ---------- search_papers ----------
+# ---------- search_arxiv: the papers it returns ----------
 
 def test_search_returns_papers_in_order():
     client = FakeClient(search_results=[make_result("1111.11111v1", title="A"),
                                         make_result("2222.22222v1", title="B")])
-    papers = search_papers("anything", client=client)
+    papers = search_arxiv("anything", client=client).papers
     assert [p.arxiv_id for p in papers] == ["1111.11111", "2222.22222"]
 
 
 def test_search_sends_built_query_and_limit():
     client = FakeClient()
-    search_papers("deep learning", max_results=7, client=client)
+    search_arxiv("deep learning", max_results=7, client=client).papers
     search = client.searches[0]
     assert search.query == "all:deep AND all:learning"
     assert search.max_results == 7
@@ -139,7 +138,7 @@ def test_search_falls_back_to_plain_query_when_strict_finds_nothing():
     paper = make_result("2610.11670v1", title=TITLE)
     client = FakeClient(results_by_query={plain_query(TITLE): [paper]})
 
-    papers = search_papers(TITLE, client=client)
+    papers = search_arxiv(TITLE, client=client).papers
 
     assert [p.arxiv_id for p in papers] == ["2610.11670"]
     assert [s.query for s in client.searches] == [build_query(TITLE), plain_query(TITLE)]
@@ -147,32 +146,32 @@ def test_search_falls_back_to_plain_query_when_strict_finds_nothing():
 
 def test_search_does_not_fall_back_when_strict_finds_results():
     client = FakeClient(results_by_query={build_query("deep learning"): [make_result()]})
-    search_papers("deep learning", client=client)
+    search_arxiv("deep learning", client=client).papers
     assert len(client.searches) == 1
 
 
 def test_search_advanced_syntax_never_falls_back():
     client = FakeClient(results_by_query={})
-    assert search_papers('ti:"no such paper"', client=client) == []
+    assert search_arxiv('ti:"no such paper"', client=client).papers == []
     assert [s.query for s in client.searches] == ['ti:"no such paper"']
 
 
 def test_search_no_results_returns_empty_list():
-    assert search_papers("nothing", client=FakeClient()) == []
+    assert search_arxiv("nothing", client=FakeClient()).papers == []
 
 
 @pytest.mark.parametrize("query", ["", "   ", None])
 def test_search_rejects_empty_query(query):
     client = FakeClient()
     with pytest.raises(ValueError):
-        search_papers(query, client=client)
+        search_arxiv(query, client=client).papers
     assert client.searches == []
 
 
 @pytest.mark.parametrize("max_results", [0, -5, 101])
 def test_search_rejects_bad_max_results(max_results):
     with pytest.raises(ValueError):
-        search_papers("ok", max_results=max_results, client=FakeClient())
+        search_arxiv("ok", max_results=max_results, client=FakeClient()).papers
 
 
 # ---------- get_paper ----------
@@ -219,7 +218,7 @@ def test_exact_title_match_is_moved_first():
         make_result("1706.03762v7", title="Attention Is All You Need"),
         make_result("2222.22222v1", title="Other"),
     ])
-    papers = search_papers("attention is all you need", client=client)
+    papers = search_arxiv("attention is all you need", client=client).papers
     assert [p.arxiv_id for p in papers] == ["1706.03762", "1111.11111", "2222.22222"]
 
 

@@ -402,7 +402,7 @@ The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, tempera
 | 13 | Evaluation benchmark and results | ✅ Done: 30-paper benchmark library, 54 hand-written + 82 QASPER questions; default retrieval best on QASPER (Recall@5 0.81); RAG 88% correct at 1/7 the tokens of the whole paper. Answer run on QASPER pending (daily API limit) |
 | 14 | Command-line interface (`main.py`) | ✅ Done: `search`, `add`, `list`, `show`, `remove`, `find`, `chunk(s)`, `ask`, `summarize`, `models` |
 | 15 | Streamlit dashboard | ✅ |
-| 16 | pytest suite | 🟡 Started: covers all existing modules; grows with each step |
+| 16 | pytest suite | ✅ Done: 623 tests over every module, the evaluation scripts and the dashboard (AppTest); real-model and real-PDF tests marked |
 
 ---
 

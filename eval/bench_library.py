@@ -10,7 +10,7 @@ from contextlib import contextmanager
 
 from app import config, database, embeddings, retriever, vector_index
 
-PATHS = ("DATA_DIR", "PDF_DIR", "TEXT_DIR", "INDEX_DIR", "DB_PATH")
+PATHS = ("DATA_DIR", "PDF_DIR", "INDEX_DIR", "DB_PATH")
 
 
 def benchmark_dir():
@@ -27,7 +27,6 @@ def reset_caches():
 def point_at(data_dir):
     config.DATA_DIR = data_dir
     config.PDF_DIR = data_dir / "pdfs"
-    config.TEXT_DIR = data_dir / "text"
     config.INDEX_DIR = data_dir / "indexes"
     config.DB_PATH = database.DB_NAME = data_dir / "benchmark.db"
     reset_caches()

@@ -108,7 +108,7 @@ def test_real_token_counts(real_embedder):
     assert real_embedder.count_tokens("Salakhutdinov") > 1
 
 
-REAL_PDF = config.PDF_DIR / "attention_is_all_you_need.pdf"
+REAL_PDF = config.PDF_DIR / "1706.03762.pdf"   # Attention Is All You Need, once added to the library
 
 
 @pytest.mark.real_model

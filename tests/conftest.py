@@ -21,7 +21,6 @@ def tmp_data_dir(tmp_path, monkeypatch):
     data_dir = tmp_path / "data"
     monkeypatch.setattr(config, "DATA_DIR", data_dir)
     monkeypatch.setattr(config, "PDF_DIR", data_dir / "pdfs")
-    monkeypatch.setattr(config, "TEXT_DIR", data_dir / "text")
     monkeypatch.setattr(config, "INDEX_DIR", data_dir / "indexes")
     monkeypatch.setattr(config, "DB_PATH", data_dir / "test.db")
     monkeypatch.setattr(database, "DB_NAME", data_dir / "test.db")

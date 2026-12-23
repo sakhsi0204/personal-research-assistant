@@ -12,7 +12,6 @@ load_dotenv(PROJECT_ROOT / ".env")
 # Paths (everything under data/ is gitignored)
 DATA_DIR = PROJECT_ROOT / "data"
 PDF_DIR = DATA_DIR / "pdfs"
-TEXT_DIR = DATA_DIR / "text"
 INDEX_DIR = DATA_DIR / "indexes"
 DB_PATH = DATA_DIR / "research_papers.db"
 
@@ -78,5 +77,5 @@ RERANK_QUERY_TOKENS = int(os.getenv("RERANK_QUERY_TOKENS", "64"))
 
 def ensure_dirs():
     """Create the data folders if they don't exist yet."""
-    for folder in (DATA_DIR, PDF_DIR, TEXT_DIR, INDEX_DIR):
+    for folder in (DATA_DIR, PDF_DIR, INDEX_DIR):
         folder.mkdir(parents=True, exist_ok=True)

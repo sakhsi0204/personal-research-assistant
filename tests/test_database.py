@@ -9,10 +9,8 @@ from app.database import (
     add_paper,
     create_database,
     get_paper,
-    insert_paper,
     list_papers,
     set_pdf_path,
-    view_papers,
 )
 
 
@@ -23,45 +21,14 @@ def test_create_database_creates_file(tmp_data_dir):
 
 def test_create_database_is_idempotent(tmp_data_dir):
     create_database()
-    insert_paper("Paper A", "Author A", "data/pdfs/a.pdf")
+    add_paper(PAPER)
     create_database()  # must not wipe existing rows
-    assert len(view_papers()) == 1
+    assert [p["arxiv_id"] for p in list_papers()] == ["1706.03762"]
 
 
 def test_new_database_is_empty(tmp_data_dir):
     create_database()
-    assert view_papers() == []
-
-
-def test_insert_and_view_roundtrip(tmp_data_dir):
-    create_database()
-    insert_paper("Attention Is All You Need", "Ashish Vaswani", "data/pdfs/attn.pdf")
-    assert view_papers() == [
-        (1, "Attention Is All You Need", "Ashish Vaswani", "data/pdfs/attn.pdf")
-    ]
-
-
-def test_ids_increase_in_insert_order(tmp_data_dir):
-    create_database()
-    insert_paper("First", "A", "a.pdf")
-    insert_paper("Second", "B", "b.pdf")
-    rows = view_papers()
-    assert [row[0] for row in rows] == [1, 2]
-    assert [row[1] for row in rows] == ["First", "Second"]
-
-
-@pytest.mark.parametrize("title", ["", "   ", None])
-def test_insert_rejects_empty_title(tmp_data_dir, title):
-    create_database()
-    with pytest.raises(ValueError):
-        insert_paper(title, "Author", "a.pdf")
-    assert view_papers() == []
-
-
-def test_insert_rejects_empty_pdf_path(tmp_data_dir):
-    create_database()
-    with pytest.raises(ValueError):
-        insert_paper("Title", "Author", "")
+    assert list_papers() == []
 
 
 # ---------- arXiv papers (new schema) ----------
@@ -145,15 +112,6 @@ def test_set_pdf_path_unknown_paper_raises(tmp_data_dir):
     create_database()
     with pytest.raises(KeyError):
         set_pdf_path("0000.00000", "x.pdf")
-
-
-def test_old_and_new_functions_share_one_table(tmp_data_dir):
-    create_database()
-    insert_paper("Manual paper", "Someone", "data/pdfs/manual.pdf")
-    add_paper(PAPER)
-    assert [row[1] for row in view_papers()] == ["Manual paper", PAPER.title]
-    assert view_papers()[1][2] == "Ashish Vaswani, Noam Shazeer"
-    assert list_papers()[0]["arxiv_id"] is None
 
 
 # ---------- upgrading a database with the old schema ----------

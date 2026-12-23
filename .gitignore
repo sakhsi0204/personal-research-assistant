@@ -14,5 +14,6 @@ data/
 # OS
 .DS_Store
 
-# Design tooling (/good-design): screenshots, before/after records, theme log
+# Design tooling (/good-design, /unslop): screenshots, reports, theme log, wiring snapshots
 .hallmark/
+.unslop-anything/

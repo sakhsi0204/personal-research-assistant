@@ -4,7 +4,7 @@ import urllib.request
 import pytest
 
 from app import config
-from app.document_handler import download_pdf, extract_text, get_pdf_stats, save_text
+from app.document_handler import download_pdf, extract_text
 from tests.conftest import SAMPLE_PAGES
 
 
@@ -24,34 +24,6 @@ def test_extract_text_keeps_page_order_and_content(sample_pdf):
 def test_extract_text_missing_file_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         extract_text(tmp_path / "does_not_exist.pdf")
-
-
-# ---------- get_pdf_stats ----------
-
-def test_get_pdf_stats_counts_pages_and_words():
-    stats = get_pdf_stats({1: "one two three", 2: "four five"})
-    assert stats == {"pages": 2, "words": 5}
-
-
-def test_get_pdf_stats_empty_document():
-    assert get_pdf_stats({}) == {"pages": 0, "words": 0}
-
-
-def test_get_pdf_stats_on_real_extraction(sample_pdf):
-    stats = get_pdf_stats(extract_text(sample_pdf))
-    expected_words = sum(len(text.split()) for text in SAMPLE_PAGES)
-    assert stats == {"pages": 3, "words": expected_words}
-
-
-# ---------- save_text ----------
-
-def test_save_text_writes_page_markers_in_order(tmp_path):
-    out = tmp_path / "out.txt"
-    save_text({1: "first page", 2: "second page"}, out)
-    content = out.read_text(encoding="utf-8")
-    assert content.index("===== PAGE 1 =====") < content.index("first page")
-    assert content.index("first page") < content.index("===== PAGE 2 =====")
-    assert content.index("===== PAGE 2 =====") < content.index("second page")
 
 
 # ---------- download_pdf (no network: uses file:// URLs) ----------
@@ -88,7 +60,7 @@ def test_download_pdf_rejects_bad_filenames(tmp_data_dir, sample_pdf, bad_name):
 
 # ---------- the real paper, if it has been downloaded ----------
 
-REAL_PDF = config.PDF_DIR / "attention_is_all_you_need.pdf"
+REAL_PDF = config.PDF_DIR / "1706.03762.pdf"   # Attention Is All You Need, once added to the library
 
 
 @pytest.mark.real_pdf

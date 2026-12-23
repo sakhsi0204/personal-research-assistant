@@ -61,34 +61,5 @@ def extract_text(pdf_path):
     return page_texts
 
 
-def save_text(page_texts, filename):
-
-    with open(filename, "w", encoding="utf-8") as file:
-
-        for page_num, text in page_texts.items():
-
-            file.write(f"\n===== PAGE {page_num} =====\n")
-
-            file.write(text)
-
-    print("Text saved successfully")
-
-
-def get_pdf_stats(page_texts):
-
-    total_pages = len(page_texts)
-
-    total_words = 0
-
-    for text in page_texts.values():
-
-        total_words += len(text.split())
-
-    return {
-        "pages": total_pages,
-        "words": total_words
-    }
-
-
 if __name__ == "__main__":
     print("PDF Downloader & Parser Module Ready")

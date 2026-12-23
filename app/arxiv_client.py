@@ -136,11 +136,6 @@ def is_exact_title(paper, query):
     return bool(words(query)) and words(paper.title) == words(query)
 
 
-def search_papers(query, max_results=10, client=None):
-    """Search arXiv and return a list of Paper, most relevant first."""
-    return search_arxiv(query, max_results=max_results, client=client).papers
-
-
 def search_arxiv(query, max_results=10, client=None):
     """Search arXiv and return a SearchOutcome.
 

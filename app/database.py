@@ -349,38 +349,6 @@ def chunk_ids_for_papers(paper_ids):
 
 # ---------- original functions, kept so existing code keeps working ----------
 
-def insert_paper(title, authors, pdf_path):
-    """Save a paper without arXiv metadata. `authors` is a plain string."""
-
-    if not title or not title.strip():
-        raise ValueError("title must not be empty")
-
-    if not pdf_path:
-        raise ValueError("pdf_path must not be empty")
-
-    with closing(_connect()) as conn, conn:
-        conn.execute(
-            "INSERT INTO papers (title, authors, pdf_path) VALUES (?, ?, ?)",
-            (title, json.dumps([authors] if authors else []), str(pdf_path)),
-        )
-
-    print("Paper Saved")
-
-
-def view_papers():
-    """Return (id, title, authors, pdf_path) tuples, authors joined by ', '."""
-
-    with closing(_connect()) as conn:
-        rows = conn.execute(
-            "SELECT id, title, authors, pdf_path FROM papers ORDER BY id"
-        ).fetchall()
-
-    return [
-        (row["id"], row["title"], ", ".join(json.loads(row["authors"])), row["pdf_path"])
-        for row in rows
-    ]
-
-
 # ---------- summaries ----------
 
 def save_summary(paper_id, content, model, source_hash):

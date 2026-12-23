@@ -174,7 +174,7 @@ def test_line_breaks_become_spaces():
 
 # ---------- the real paper, if downloaded ----------
 
-REAL_PDF = config.PDF_DIR / "attention_is_all_you_need.pdf"
+REAL_PDF = config.PDF_DIR / "1706.03762.pdf"   # Attention Is All You Need, once added to the library
 
 
 @pytest.mark.real_pdf
