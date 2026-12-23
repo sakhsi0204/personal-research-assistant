@@ -59,11 +59,11 @@ class GeminiClient:
             self._client = genai.Client(api_key=self.api_key)
         return self._client
 
-    def _config(self, system, temperature, max_output_tokens):
+    def _config(self, system, temperature, max_output_tokens, thinking_level=""):
         from google.genai import types
         thinking = None
-        if config.GEMINI_THINKING_LEVEL:
-            thinking = types.ThinkingConfig(thinking_level=config.GEMINI_THINKING_LEVEL)
+        if thinking_level:
+            thinking = types.ThinkingConfig(thinking_level=thinking_level)
         return types.GenerateContentConfig(
             system_instruction=system,
             temperature=temperature,
@@ -71,8 +71,14 @@ class GeminiClient:
             thinking_config=thinking,
         )
 
-    def generate(self, prompt, system=None, temperature=0.2, max_output_tokens=2048):
+    def generate(self, prompt, system=None, temperature=0.2, max_output_tokens=2048,
+                 thinking_level=None):
         """Send a prompt and return a GenerationResult.
+
+        thinking_level ("minimal", "low", "medium", "high") lets the model
+        reason before answering; None uses GEMINI_THINKING_LEVEL, "" the
+        model's default. A model that doesn't accept thinking levels is
+        asked again without one.
 
         Retries rate limits, server errors and network failures (waiting
         longer each time); raises LLMError for everything else, or once
@@ -84,7 +90,9 @@ class GeminiClient:
             raise LLMError("GEMINI_MODEL is not set. Add it to .env "
                            "(see `python -m app.main models` for the names you can use).")
 
-        request_config = self._config(system, temperature, max_output_tokens)
+        if thinking_level is None:
+            thinking_level = config.GEMINI_THINKING_LEVEL
+        request_config = self._config(system, temperature, max_output_tokens, thinking_level)
         attempt = 0
         while True:
             started = time.monotonic()
@@ -95,6 +103,11 @@ class GeminiClient:
             except LLMError:
                 raise
             except Exception as error:     # SDK errors carry .code; network errors don't
+                if (thinking_level and getattr(error, "code", None) == 400
+                        and "thinking" in str(error).lower()):
+                    thinking_level = ""        # e.g. an older model: retry without it, once
+                    request_config = self._config(system, temperature, max_output_tokens)
+                    continue
                 retryable, message = _describe(error, self.model)
                 if not retryable or attempt >= self.max_retries:
                     raise LLMError(message) from error

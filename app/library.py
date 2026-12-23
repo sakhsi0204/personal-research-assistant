@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from app import arxiv_client, chunker, config, database
+from app import arxiv_client, chunker, cleaner, config, database
 from app.document_handler import download_pdf, extract_text
 from app.embeddings import get_embedder
 from app.reranker import get_reranker
@@ -122,11 +122,17 @@ def chunk_settings(chunk_size=None, overlap=None):
     return chunk_size, overlap
 
 
-def chunk_paper(arxiv_id, chunk_size=None, overlap=None):
+# If cleaning removes more than this share of a paper's text, something
+# unusual happened (odd layout); the raw text is chunked instead.
+MAX_CLEANED_SHARE = 0.6
+
+
+def chunk_paper(arxiv_id, chunk_size=None, overlap=None, clean=True):
     """(Re)build a saved paper's chunks and their embeddings. Returns the chunk count.
 
     Chunk sizes are measured in model tokens; see chunk_settings() for
-    how defaults are chosen.
+    how defaults are chosen. clean removes page headers/footers, front
+    matter and the reference list first (see cleaner.py).
     Raises KeyError if the paper isn't saved, FileNotFoundError if it has
     no PDF, and ValueError if the PDF can't be read, has no text (e.g. a
     scanned PDF) or the chunk settings don't fit the model.
@@ -144,6 +150,13 @@ def chunk_paper(arxiv_id, chunk_size=None, overlap=None):
         pages = extract_text(resolve_pdf_path(row["pdf_path"]))
     except RuntimeError as error:          # PyMuPDF's error for broken files
         raise ValueError(f"could not read the PDF for {arxiv_id}: {error}") from error
+
+    if clean:
+        cleaned, _ = cleaner.clean_pages(pages, title=row["title"])
+        before = sum(len(text) for text in pages.values())
+        after = sum(len(text) for text in cleaned.values())
+        if before and after >= (1 - MAX_CLEANED_SHARE) * before:
+            pages = cleaned
 
     chunks = chunker.chunk_pages(
         pages,

@@ -86,6 +86,7 @@ personal-research-assistant/
 │   ├── database.py          # SQLite: papers, chunks, summaries
 │   ├── library.py           # add a paper: fetch metadata, save, download PDF
 │   ├── document_handler.py  # download PDFs, extract text page by page
+│   ├── cleaner.py           # drop page headers/footers, author block, reference list
 │   ├── chunker.py           # page-aware overlapping chunks
 │   ├── embeddings.py        # sentence-transformers wrapper (vectors + token counts)
 │   ├── vector_index.py      # FAISS index, rebuilt from the database when it changes
@@ -136,6 +137,9 @@ Gemini model names change over time (older ones are retired for new users), so p
 GEMINI_API_KEY=your-key-here
 GEMINI_MODEL=gemini-3.5-flash-lite   # `python -m app.main models` lists what your key can use
 GEMINI_THINKING_LEVEL=        # optional: low / high (empty = model default)
+ANSWER_THINKING_LEVEL=low     # thinking for `ask` answers (empty = use GEMINI_THINKING_LEVEL)
+PASSAGES_PER_PAPER=4          # `ask --papers A B ...`: passages from each paper
+MAX_COMPARE_PAPERS=8          # most papers one question can cover
 
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
@@ -184,7 +188,8 @@ python -m app.main ask "What dropout rate was used?" -v --show-sources   # timin
 python -m app.main ask "what detects memorisation earlier than fmem?" --rewrite   # no answer? let Gemini rewrite the search first
 
 # Ask about specific papers only
-python -m app.main ask "Compare their positional encodings" --papers 1706.03762 2104.09864
+python -m app.main ask "Which optimizer does each paper use?" --papers 1706.03762 2005.11401
+#   each paper is searched on its own (4 passages each) and the answer covers them one by one
 
 # Summarise a paper (planned: roadmap 12)
 python -m app.main summarize 1706.03762
@@ -268,10 +273,13 @@ Ablations: embedding model (`all-MiniLM-L6-v2` vs `bge-small-en-v1.5`), chunk si
 
 - **Why RAG when Gemini already knows a lot?** On its own, Gemini may not know a recent or niche paper, and it recalls details (numbers, hyperparameters) unreliably. With RAG it reads the actual text, and every claim can be checked against a cited page.
 - **Why RAG instead of pasting the whole paper into the prompt?** Gemini's context window can hold one full paper, but not a whole library on every question. Retrieval picks the right passages across many papers and keeps each prompt small, fast and cheap. The benchmark compares the two approaches directly.
+- **Why clean the text before chunking?** Before cleaning, 26% of chunks were reference lists or author/affiliation blocks, and they filled 22% of the top-5 places in search results: a reference list is packed with paper titles, so it matches almost any question's keywords while answering none. The cleaner removes repeated page headers and footers, everything before the Abstract heading except the title, and the reference list. For a numbered list it ends at the last entry; otherwise at the last year followed by a long stretch without one, so appendices after the references are kept. Results: noise-like chunks fell to 11% and noise in the top 5 to 10%. On the 15-question retrieval check, top-5 hits stayed at 12/15 and MRR went from 0.61 to 0.55. The misleading "fmem" question rose from rank 19 to 6 (17 to 4 in US spelling), while one question about the abstract fell out of the top 5 because its chunk boundaries moved. Keeping the title matters: without it the reranker scored that abstract chunk 0.59 instead of 1.53. `chunk_paper(..., clean=False)` builds chunks from the raw text for comparison.
 - **Why is chunk size tied to the embedding model?** An embedding model reads a fixed number of tokens and silently ignores the rest, so a chunk longer than that is only partly searchable. Chunks are measured with the model's own tokenizer and default to its full limit; bigger isn't automatically better (one vector for a long passage gets blurry, and citations get vague), so the best size is measured in the benchmark.
 - **Why hybrid retrieval?** BM25 catches exact terms (model names, equations, acronyms) that embeddings miss. Embeddings catch paraphrases that BM25 misses. Fusing the two beats either alone, and the benchmark measures by how much.
 - **Why Lucene's BM25 weighting?** The `rank-bm25` default gives a word that appears in more than half the chunks a negative weight, so a chunk containing a common but relevant word ("attention" in a library of transformer papers) scored below chunks without it. Lucene's formula is always positive.
-- **Why is question rewriting opt-in (`--rewrite`)?** A question's wording can mislead search: in *"what detects memorisation earlier than fmem?"* the most specific word is "fmem", so passages about fmem won, while the answer ("score divergence and basin volume") shares almost no words with the question. Keyword and embedding search both measure similarity, not "does this answer it", so both missed. `--rewrite` sends the question with the papers' titles and abstracts to Gemini, which writes three search queries in the papers' terms; every query is searched and each passage keeps its best reranker score. It rescued that question, but only because the answer is in the abstract, so Gemini could read it there and search for it. Abstracts don't mention the details RAG is mostly for (hyperparameters, datasets, ablations), so it stays off by default and `ask` suggests it when no answer is found. It costs one extra request (about 1–2 s), and the benchmark (13) will test it on questions answered only in a paper's body. Separately, keyword search treats British and American spellings as the same word; full stemming was tried and made keyword search worse, because it merges words that mean different things in papers (retriever/retrieval, encoder/encoding).
+- **Why is question rewriting opt-in (`--rewrite`)?** A question's wording can mislead search: in *"what detects memorisation earlier than fmem?"* the most specific word is "fmem", so passages about fmem won, while the answer ("score divergence and basin volume") shares almost no words with the question. Keyword and embedding search both measure similarity, not "does this answer it", so both missed. `--rewrite` sends the question with the papers' titles and abstracts to Gemini, which writes three search queries in the papers' terms; every query is searched and each passage keeps its best reranker score. It rescued that question, but only because the answer is in the abstract, so Gemini could read it there and search for it. Abstracts don't mention the details RAG is mostly for (hyperparameters, datasets, ablations), so it stays off by default and `ask` suggests it when no answer is found. It costs one extra request (about 1–2 s), and the benchmark (13) will test it on questions answered only in a paper's body. Separately, keyword search treats British and American spellings as the same word, and a question with British spellings is also searched in American spelling (the embedding model and reranker don't treat them as equal). Full stemming was tried and made keyword search worse, because it merges words that mean different things in papers (retriever/retrieval, encoder/encoding).
+- **How is the answer prompt built?** It follows the providers' published guidance for answering from documents. A system instruction sets the role and holds numbered rules and output format in tagged sections. Each passage goes in its own `<passage number=… paper=… arxiv=… pages=…>` block, with the question *after* the passages. Passage text is escaped so it can't close its tag or pose as the question, and the rules say to ignore instructions inside passages. The key rule is what counts as answerable. Questions often use other words than the paper (a metric's symbol, a synonym, "earlier than X"), so Gemini is told to connect them and say what link it relied on, and to reply "not found" only when *no* passage is relevant. Answers also get a little thinking (`ANSWER_THINKING_LEVEL=low`). Without it, flash-lite refused *"what detects memorization earlier than fmem?"* even when the abstract passage saying "score divergence and basin volume … before the first memorized sample appears" was in front of it; with it, it answers. On an 8-answerable / 5-unanswerable check, answers went from 6/8 to 7/8 (the remaining miss is a correct but incomplete answer), all 5 refusals held, and no answer cited a passage it wasn't given. Thinking costs about 2 s per answer.
+- **Why search each paper separately for multi-paper questions?** With one shared top 5, one paper can take every place. Asked "which optimizer does each paper use?" about the Transformer and RAG papers, the RAG paper got passages that didn't mention its optimizer, and the answer said it wasn't covered; in two of six comparison questions a paper got no passages at all. With two or more `--papers`, each paper is searched on its own and gives 4 passages (`PASSAGES_PER_PAPER`); the prompt lists the papers in scope, and Gemini answers one line per paper, saying when a paper's passages don't address the question, then compares them if asked. On those six questions (13 paper slots), cited papers went from 10/13 to 12/13 (3 passages each gave 11/13, 5 gave no gain over 4). The remaining gap is RAG's "limitations", which that paper doesn't have a section on. A note is printed when a paper ends up uncited. At most 8 papers per question (`MAX_COMPARE_PAPERS`) keeps the prompt a sensible size.
 - **Why a reranker?** First-stage retrieval is tuned for recall. A cross-encoder reads the question and each passage together, which is far more accurate at choosing the final top 5.
 - **Why run retrieval locally?** Embedding and searching papers on your own machine costs nothing, and only the few passages needed for an answer are sent to the API.
 - **Why no framework?** Each step is small enough to write directly, which keeps it easy to debug, test and explain.
@@ -285,7 +293,7 @@ Ablations: embedding model (`all-MiniLM-L6-v2` vs `bge-small-en-v1.5`), chunk si
 - Citations are checked to exist, not yet to be *supported*: a citation can point to a real passage that doesn't actually back the sentence. The benchmark (13) measures how often this happens.
 - Each CLI command loads the search models from scratch (about 5 s); the dashboard keeps them loaded.
 - Scanned PDFs without a text layer need OCR, which is not included.
-- Header text at the top of first pages (copyright notices, author emails) and the reference list currently become chunks like any other text, and can take up places in search results; removing them is on the roadmap (6b).
+- Noise removal (6b) uses layout rules, not a trained model: an unusual layout can leave noise in (a table of contents in an appendix, acknowledgements) or, rarely, cut real text. When unsure it keeps text, and if it would remove more than 60% of a paper it does nothing.
 
 ---
 
@@ -299,12 +307,12 @@ Ablations: embedding model (`all-MiniLM-L6-v2` vs `bge-small-en-v1.5`), chunk si
 | 4 | Project cleanup: config, `.env`, requirements, `data/` folder | ✅ Done |
 | 5 | arXiv search client and extended database schema | ✅ Done |
 | 6 | Page-aware chunking | ✅ Done |
-| 6b | Remove noise from chunks: page-header text (copyright notices, author emails) and reference lists | ⬜ Planned: measure its effect with the benchmark |
+| 6b | Remove noise from chunks: page headers/footers, author block, reference lists | ✅ Done: noise-like chunks 26% → 11%, noise in top-5 results 22% → 10% |
 | 7 | Dense embeddings and FAISS index (saved to disk) | ✅ Done: `find` searches the library by meaning |
 | 8 | Hybrid retrieval (BM25 + dense + RRF) and reranker | ✅ Done: `find` uses hybrid + reranker by default |
 | 9 | Gemini client wrapper | ✅ Done: retries, clear errors, `models --check` |
 | 10 | RAG answers with page citations | ✅ Done: `ask` answers with checked `[n]` citations and says when the papers don't answer |
-| 11 | Questions across several papers | ⬜ |
+| 11 | Questions across several papers | ✅ Done: `ask --papers A B ...` searches each paper separately and answers paper by paper |
 | 12 | Structured summaries | ⬜ |
 | 13 | Evaluation benchmark and results | ⬜ |
 | 14 | Command-line interface (`main.py`) | 🟡 Started: `search`, `add`, `list`, `find`, `chunk(s)`, `ask`, `models` work; `summarize` to come |

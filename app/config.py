@@ -22,6 +22,15 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
 # Optional: "low" / "high" for models with a thinking step; empty = model default
 GEMINI_THINKING_LEVEL = os.getenv("GEMINI_THINKING_LEVEL", "").strip()
+# Thinking for answers in `ask`. With none, flash-lite refused questions that
+# need one step of inference (e.g. "earlier than fmem" -> the paper's early
+# signal); "low" fixed that for ~2 s more per answer. Empty = GEMINI_THINKING_LEVEL.
+ANSWER_THINKING_LEVEL = os.getenv("ANSWER_THINKING_LEVEL", "low").strip()
+
+# Questions over several papers (`ask --papers A B ...`): each paper is searched
+# on its own and contributes this many passages, so no paper is crowded out.
+PASSAGES_PER_PAPER = int(os.getenv("PASSAGES_PER_PAPER", "4"))
+MAX_COMPARE_PAPERS = int(os.getenv("MAX_COMPARE_PAPERS", "8"))
 
 
 def _int_or_auto(name, default="auto"):

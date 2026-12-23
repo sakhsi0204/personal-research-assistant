@@ -365,3 +365,56 @@ def test_chunks_that_fit_a_new_model_are_kept(tmp_data_dir, client, auto_setting
     monkeypatch.setattr(fake_embedder, "model_name", "bigger-model")
     assert embed_missing() == len(ids_before)
     assert [c["id"] for c in database.get_chunks(paper_id)] == ids_before
+
+
+# ---- cleaning before chunking ---------------------------------------------------------
+
+from app import library
+
+def _all_chunk_text(row):
+    return "\n".join(c["text"] for c in database.get_chunks(row["id"]))
+
+
+def _fake_pages(monkeypatch, pages):
+    monkeypatch.setattr(library, "extract_text", lambda path: dict(pages))
+
+
+NOISY_PAGES = {
+    1: "Jane Doe\njane@uni.edu\nAbstract\nWe study attention.",
+    2: "Attention relates positions in a sequence.",
+    3: "The encoder has six layers.\nReferences\n[1] A. Author. Title one. 2017.\n"
+       "[2] B. Author. Title two. 2018.\n[3] C. Author. Title three. 2019.",
+}
+
+
+def test_chunk_paper_cleans_front_matter_and_references(tmp_data_dir, client, monkeypatch):
+    row = add_from_arxiv("1706.03762", client=client)
+    _fake_pages(monkeypatch, NOISY_PAGES)
+    chunk_paper("1706.03762")
+    text = _all_chunk_text(row)
+    assert "We study attention." in text and "six layers" in text
+    assert "jane@uni.edu" not in text and "Title two" not in text
+    assert text.startswith(database.get_paper("1706.03762")["title"])   # title kept
+
+
+def test_chunk_paper_clean_false_keeps_raw_text(tmp_data_dir, client, monkeypatch):
+    row = add_from_arxiv("1706.03762", client=client)
+    _fake_pages(monkeypatch, NOISY_PAGES)
+    chunk_paper("1706.03762", clean=False)
+    text = _all_chunk_text(row)
+    assert "jane@uni.edu" in text and "Title two" in text
+
+
+def test_chunk_paper_falls_back_to_raw_text_if_cleaning_removes_too_much(tmp_data_dir, client, monkeypatch):
+    row = add_from_arxiv("1706.03762", client=client)
+    _fake_pages(monkeypatch, NOISY_PAGES)
+    monkeypatch.setattr(library.cleaner, "clean_pages",
+                        lambda pages, title=None: ({n: "" for n in pages}, None))
+    chunk_paper("1706.03762")
+    assert "Title two" in _all_chunk_text(row)          # raw text used, not an empty paper
+
+
+def test_add_cleans_too(tmp_data_dir, client, monkeypatch):
+    _fake_pages(monkeypatch, NOISY_PAGES)
+    row = add_from_arxiv("1706.03762", client=client)
+    assert "jane@uni.edu" not in _all_chunk_text(row)

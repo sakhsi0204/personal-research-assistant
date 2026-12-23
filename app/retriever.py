@@ -68,6 +68,24 @@ def normalize_term(term):
     return cached
 
 
+def spelling_variant(text):
+    """The text with British spellings made American, or None if nothing changed.
+
+    BM25 already matches both spellings; the embedding model and reranker
+    don't quite, so a question with "memorisation" is also searched as
+    "memorization" (it measured rank 6 -> 4 for the answer passage).
+    """
+    def americanize(match):
+        word = match.group(0)
+        normal = normalize_term(word.lower())
+        if normal == word.lower():
+            return word
+        return normal.capitalize() if word[0].isupper() else normal
+
+    variant = re.sub(r"[A-Za-z]+", americanize, text)
+    return variant if variant != text else None
+
+
 def index_terms(text):
     """The terms BM25 indexes and searches for: tokenize, then normalize_term."""
     return [normalize_term(term) for term in tokenize(text)]
@@ -162,6 +180,7 @@ def search(query, top_k=None, arxiv_ids=None, mode="hybrid", rerank=True, extra_
     rerank: re-score the best candidates with the reranker (if one is set).
     arxiv_ids limits the search to those papers; an unsaved paper raises KeyError.
     extra_queries: other wordings of the question (e.g. from rag.rewrite_queries).
+    A question with British spellings is also searched in American spelling.
     Every query is searched, all the lists are fused, and the reranker gives
     each chunk its best score over all queries, so a chunk that matches one
     good wording isn't buried by a misleading word in another.
@@ -182,7 +201,8 @@ def search(query, top_k=None, arxiv_ids=None, mode="hybrid", rerank=True, extra_
         raise ValueError("top_k must be at least 1")
 
     queries = [query]
-    for extra in extra_queries or []:
+    variant = spelling_variant(query)
+    for extra in ([variant] if variant else []) + list(extra_queries or []):
         if extra and extra.strip() and extra.strip() not in queries:
             queries.append(extra.strip())
 

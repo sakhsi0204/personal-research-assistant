@@ -321,3 +321,25 @@ def test_no_extra_queries_matches_previous_behaviour(library_with_chunks):
     a = search("encoder layers", top_k=3, rerank=False)
     b = search("encoder layers", top_k=3, rerank=False, extra_queries=[])
     assert [r["chunk_id"] for r in a] == [r["chunk_id"] for r in b]
+
+
+
+# ---------- spelling variant ----------
+
+def test_spelling_variant():
+    from app.retriever import spelling_variant
+    assert spelling_variant("How is Memorisation analysed?") == "How is Memorization analyzed?"
+    assert spelling_variant("memorization is fine") is None
+    assert spelling_variant("warmup_steps and Pdrop") is None
+
+
+def test_british_question_is_also_searched_in_american_spelling(library_with_chunks, monkeypatch):
+    seen = []
+    real = retriever._bm25_index.search
+    monkeypatch.setattr(retriever._bm25_index, "search",
+                        lambda q, *a, **k: seen.append(q) or real(q, *a, **k))
+    search("the behaviour of dropout", mode="bm25", rerank=False)
+    assert seen == ["the behaviour of dropout", "the behavior of dropout"]
+    seen.clear()
+    search("the behavior of dropout", mode="bm25", rerank=False)
+    assert seen == ["the behavior of dropout"]                 # nothing extra for US spelling

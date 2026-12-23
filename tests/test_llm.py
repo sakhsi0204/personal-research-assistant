@@ -237,3 +237,41 @@ def test_models_check_reports_errors(cli_client, capsys):
 def test_models_command_without_key(capsys):
     assert main(["models"]) == 1          # the test fixture blanks the key
     assert "GEMINI_API_KEY is not set" in capsys.readouterr().err
+
+
+# ---------- per-call thinking level ----------
+
+def test_thinking_level_per_call_overrides_the_global_setting(monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_THINKING_LEVEL", "high")
+    client, models, _ = make_client(response(), response(), response())
+    client.generate("q", thinking_level="low")
+    client.generate("q")                       # None -> global setting
+    client.generate("q", thinking_level="")    # "" -> model default, no thinking config
+    levels = [c["config"].thinking_config for c in models.calls]
+    assert str(levels[0].thinking_level).lower().endswith("low")
+    assert str(levels[1].thinking_level).lower().endswith("high")
+    assert levels[2] is None
+
+
+def test_model_without_thinking_levels_is_asked_again_without_one():
+    client, models, waits = make_client(
+        api_error(400, "Thinking level is not supported for this model."), response("ok"))
+    assert client.generate("q", thinking_level="low").text == "ok"
+    assert models.calls[0]["config"].thinking_config is not None
+    assert models.calls[1]["config"].thinking_config is None
+    assert waits == []                         # not a retry with a wait
+
+
+def test_other_400_errors_are_not_retried_without_thinking():
+    client, models, _ = make_client(api_error(400, "Invalid argument: contents"))
+    with pytest.raises(LLMError):
+        client.generate("q", thinking_level="low")
+    assert len(models.calls) == 1
+
+
+def test_thinking_fallback_happens_only_once():
+    client, models, _ = make_client(api_error(400, "thinking not supported"),
+                                    api_error(400, "thinking not supported"))
+    with pytest.raises(LLMError):
+        client.generate("q", thinking_level="low")
+    assert len(models.calls) == 2

@@ -320,6 +320,9 @@ def cmd_ask(args):
         for source in answer.cited_sources:
             print(f"  [{source.number}] {source.title}, {source.pages}  (arXiv {source.arxiv_id})")
 
+    if answer.uncovered_papers:
+        print(f"\nNote: no cited passage from {', '.join(answer.uncovered_papers)}; "
+              f"its passages may not address the question (see --show-sources).", file=sys.stderr)
     if answer.invalid_citations:
         numbers = ", ".join(f"[{n}]" for n in answer.invalid_citations)
         print(f"\nWarning: the answer cites {numbers}, which "
@@ -423,9 +426,12 @@ def build_parser():
 
     ask = sub.add_parser("ask", help="answer a question from your papers, with citations")
     ask.add_argument("question")
-    ask.add_argument("--papers", nargs="+", metavar="arxiv_id", help="only use these papers")
+    ask.add_argument("--papers", nargs="+", metavar="arxiv_id",
+                     help="only use these papers; with two or more, each is searched on its own "
+                          "and the answer covers them one by one")
     ask.add_argument("-k", "--top-k", type=int, default=None,
-                     help="how many passages to give Gemini (default: TOP_K, 5)")
+                     help="how many passages to give Gemini (default: TOP_K, 5); with several "
+                          "--papers, passages per paper (default: PASSAGES_PER_PAPER, 4)")
     ask.add_argument("--mode", choices=retriever.MODES, default="hybrid",
                      help="how passages are found (default: hybrid)")
     ask.add_argument("--no-rerank", action="store_true", help="skip the reranker")
