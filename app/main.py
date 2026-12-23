@@ -181,6 +181,101 @@ def cmd_list(args):
     return 0
 
 
+def _library_paper(raw_id):
+    """(arxiv_id, row) for a paper in the library; raises KeyError/ValueError with a clear message."""
+    arxiv_id = arxiv_client.normalize_arxiv_id(raw_id)
+    row = database.get_paper(arxiv_id)
+    if row is None:
+        raise KeyError(f"{arxiv_id} is not in your library")
+    return arxiv_id, row
+
+
+def cmd_show(args):
+    """Everything the library knows about one paper."""
+    database.create_database(quiet=True)
+    try:
+        arxiv_id, row = _library_paper(args.arxiv_id)
+    except KeyError as error:
+        print(f"Error: {error.args[0]}", file=sys.stderr)
+        return 1
+    width = _text_width()
+
+    chunks = database.get_chunks(row["id"])
+    print(textwrap.fill(row["title"], width))
+    print(f"arXiv {arxiv_id} · {row['primary_category'] or '—'} · published {row['published'] or '—'}"
+          f" · added {(row['added_at'] or '')[:10] or '—'}")
+    print(f"https://arxiv.org/abs/{arxiv_id}")
+    print(textwrap.fill("Authors: " + (", ".join(row["authors"]) or "—"), width, subsequent_indent="  "))
+    print()
+
+    if not row["pdf_path"]:
+        print(f"PDF:      not downloaded (python -m app.main add {arxiv_id} downloads it)")
+    elif not library.resolve_pdf_path(row["pdf_path"]).is_file():
+        print(f"PDF:      missing from {row['pdf_path']} (python -m app.main add {arxiv_id} downloads it again)")
+    else:
+        print(f"PDF:      {row['pdf_path']}")
+
+    if chunks:
+        missing = len(database.chunks_missing_embeddings(get_embedder().model_name, row["id"]))
+        embedded = "all embedded" if not missing else f"{missing} not embedded yet (run: chunk {arxiv_id})"
+        print(f"Chunks:   {len(chunks)} covering pp.{chunks[0]['page_start']}-"
+              f"{max(c['page_end'] for c in chunks)}, {embedded}")
+    else:
+        print("Chunks:   none (the paper can't be searched until it has a PDF and chunks)")
+
+    summary = database.get_summary(row["id"])
+    if summary:
+        print(f"Summary:  saved {summary['created_at'][:10]} by {summary['model']} "
+              f"(python -m app.main summarize {arxiv_id})")
+    else:
+        print(f"Summary:  none yet (python -m app.main summarize {arxiv_id})")
+
+    print()
+    print(textwrap.fill(" ".join((row["abstract"] or "No abstract saved.").split()), width))
+    return 0
+
+
+def cmd_remove(args, read=None):
+    """Remove papers with their chunks, embeddings, summary and (by default) PDF."""
+    database.create_database(quiet=True)
+    found, failures = [], 0
+    for raw_id in dict.fromkeys(args.arxiv_ids):
+        try:
+            found.append(_library_paper(raw_id))
+        except (KeyError, ValueError) as error:
+            print(f"✗ {raw_id}: {error.args[0]}", file=sys.stderr)
+            failures += 1
+    if not found:
+        return 1
+
+    print(f"This removes {len(found)} paper(s) with their chunks, embeddings and summaries"
+          + ("" if args.keep_pdf else ", and their downloaded PDFs") + ":")
+    for arxiv_id, row in found:
+        print(f"  [{arxiv_id}] {row['title']}")
+
+    if not args.yes:
+        if read is None and not _is_interactive():
+            print("Error: not removing without confirmation; add --yes to confirm.", file=sys.stderr)
+            return 1
+        try:
+            answer = (read or input)("Remove? [y/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        if answer not in ("y", "yes"):
+            print("Nothing removed.")
+            return 1
+
+    for arxiv_id, _ in found:
+        removed = library.remove_paper(arxiv_id, delete_pdf=not args.keep_pdf)
+        extra = f"{removed['chunks']} chunks" + (", summary" if removed["summary"] else "")
+        if removed["pdf_deleted"]:
+            extra += ", PDF"
+        print(f"✓ removed [{arxiv_id}] ({extra})")
+        if removed["pdf_kept"]:
+            print(f"  PDF kept: {removed['pdf_kept']}")
+    return 1 if failures else 0
+
+
 def cmd_chunk(args):
     """Re-chunk the given papers, or every paper with a PDF."""
     database.create_database(quiet=True)
@@ -470,6 +565,16 @@ def build_parser():
 
     lst = sub.add_parser("list", help="list papers in the library")
     lst.set_defaults(func=cmd_list)
+
+    show = sub.add_parser("show", help="details of one paper: authors, abstract, PDF, chunks, summary")
+    show.add_argument("arxiv_id")
+    show.set_defaults(func=cmd_show)
+
+    remove = sub.add_parser("remove", help="remove papers (with their chunks, embeddings, summary and PDF)")
+    remove.add_argument("arxiv_ids", nargs="+", metavar="arxiv_id")
+    remove.add_argument("--keep-pdf", action="store_true", help="keep the downloaded PDF files")
+    remove.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
+    remove.set_defaults(func=cmd_remove)
 
     chunk = sub.add_parser("chunk", help="(re)build chunks and embeddings (default: all papers with PDFs)")
     chunk.add_argument("arxiv_ids", nargs="*", metavar="arxiv_id")

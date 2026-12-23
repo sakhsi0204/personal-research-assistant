@@ -397,6 +397,16 @@ def save_summary(paper_id, content, model, source_hash):
         )
 
 
+def delete_paper(arxiv_id):
+    """Delete a paper and, through ON DELETE CASCADE, its chunks, embeddings and summary.
+
+    Returns True if a paper was deleted, False if there was none with that ID.
+    """
+    with closing(_connect()) as conn, conn:
+        cursor = conn.execute("DELETE FROM papers WHERE arxiv_id = ?", (arxiv_id,))
+    return cursor.rowcount > 0
+
+
 def get_summary(paper_id):
     """The stored summary row as a dict (content still JSON text), or None."""
     with closing(_connect()) as conn:

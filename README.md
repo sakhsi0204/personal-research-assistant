@@ -13,7 +13,7 @@ Retrieval quality is **measured, not assumed**: the project includes a hand-buil
 ## Features
 
 - **arXiv search:** find papers by keyword, author or arXiv ID and add them to your library in one step.
-- **Paper library:** stores metadata (title, authors, abstract, date, arXiv ID) in SQLite with no duplicates.
+- **Paper library:** stores metadata (title, authors, abstract, date, arXiv ID) in SQLite with no duplicates; papers can be inspected (`show`) and removed with everything derived from them (`remove`).
 - **PDF parsing:** extracts text page by page with PyMuPDF and keeps page numbers for citations.
 - **Page-aware chunking:** splits text into overlapping chunks of whole sentences, measured with the embedding model's own tokenizer. Chunk size is automatic: the largest chunk that every model reading it can take whole (445 tokens with the default models: the reranker reads 512 tokens for question + chunk), so switching models never produces chunks that get cut off. PDF ligatures (ﬁ, ﬂ) are expanded so words like "ﬁne-tuning" stay searchable. Each chunk is tagged with its paper and page range. Words split across lines by hyphenation are rejoined.
 - **Hybrid retrieval:** BM25 keyword search plus dense embedding search (FAISS), merged with Reciprocal Rank Fusion.
@@ -176,8 +176,11 @@ python -m app.main search 'ti:attention AND au:vaswani' -n 5
 python -m app.main add 1706.03762 https://arxiv.org/abs/2005.11401
 python -m app.main add 1706.03762 --no-download   # metadata only
 
-# List the library
+# List the library, see one paper in detail, remove papers
 python -m app.main list
+python -m app.main show 1706.03762        # authors, abstract, PDF, chunks, saved summary
+python -m app.main remove 2005.11401      # asks first; also deletes its chunks, embeddings, summary and PDF
+python -m app.main remove 2005.11401 --keep-pdf -y   # keep the PDF file, don't ask
 
 # Search your library: keywords + meaning, then reranked (optionally only some papers)
 python -m app.main find "why are dot products scaled" -k 5
@@ -390,7 +393,7 @@ The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, tempera
 | 11 | Questions across several papers | ✅ Done: `ask --papers A B ...` searches each paper separately and answers paper by paper |
 | 12 | Structured summaries | ✅ Done: `summarize` writes, checks and saves page-cited summaries |
 | 13 | Evaluation benchmark and results | ✅ Done: 30-paper benchmark library, 54 hand-written + 82 QASPER questions; default retrieval best on QASPER (Recall@5 0.81); RAG 88% correct at 1/7 the tokens of the whole paper. Answer run on QASPER pending (daily API limit) |
-| 14 | Command-line interface (`main.py`) | 🟡 Started: `search`, `add`, `list`, `find`, `chunk(s)`, `ask`, `summarize`, `models` work |
+| 14 | Command-line interface (`main.py`) | ✅ Done: `search`, `add`, `list`, `show`, `remove`, `find`, `chunk(s)`, `ask`, `summarize`, `models` |
 | 15 | Streamlit dashboard | ⬜ |
 | 16 | pytest suite | 🟡 Started: covers all existing modules; grows with each step |
 

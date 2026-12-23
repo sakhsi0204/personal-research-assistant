@@ -344,3 +344,171 @@ def test_find_without_reranker(tmp_data_dir, fake_arxiv, capsys):
 def test_find_rejects_unknown_mode():
     with pytest.raises(SystemExit):
         main(["find", "x", "--mode", "magic"])
+
+
+# ---------- show and remove ----------
+
+from contextlib import closing
+
+from app import config, database, retriever
+
+
+def _rows(table):
+    with closing(database._connect()) as conn:
+        return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+
+def _add_with_summary(capsys):
+    assert main(["add", "1706.03762"]) == 0
+    row = database.get_paper("1706.03762")
+    database.save_summary(row["id"], "{}", "gemini-x", "hash")
+    capsys.readouterr()
+    return row
+
+
+def test_show_prints_details(tmp_data_dir, fake_arxiv, capsys):
+    _add_with_summary(capsys)
+    assert main(["show", "https://arxiv.org/abs/1706.03762v7"]) == 0
+    out = capsys.readouterr().out
+    assert "Attention Is All You Need" in out
+    assert "arXiv 1706.03762" in out and "https://arxiv.org/abs/1706.03762" in out
+    pdf_line = next(line for line in out.splitlines() if line.startswith("PDF:"))
+    assert pdf_line.endswith("1706.03762.pdf")
+    assert "Chunks:   1 covering pp.1-3, all embedded" in out
+    assert "Summary:  saved" in out and "gemini-x" in out
+
+
+def test_show_without_pdf_or_summary(tmp_data_dir, fake_arxiv, capsys):
+    assert main(["add", "--no-download", "1706.03762"]) == 0
+    capsys.readouterr()
+    assert main(["show", "1706.03762"]) == 0
+    out = capsys.readouterr().out
+    assert "PDF:      not downloaded" in out
+    assert "Chunks:   none" in out
+    assert "Summary:  none yet" in out
+
+
+def test_show_reports_a_missing_pdf_file(tmp_data_dir, fake_arxiv, capsys):
+    assert main(["add", "1706.03762"]) == 0
+    library.resolve_pdf_path(database.get_paper("1706.03762")["pdf_path"]).unlink()
+    capsys.readouterr()
+    assert main(["show", "1706.03762"]) == 0
+    assert "PDF:      missing" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("arxiv_id, message", [("2401.12345", "not in your library"), ("junk", "not a valid arXiv ID")])
+def test_show_unknown_or_bad_id(tmp_data_dir, capsys, arxiv_id, message):
+    assert main(["show", arxiv_id]) == 1
+    assert message in capsys.readouterr().err
+
+
+def test_remove_paper_deletes_everything(tmp_data_dir, fake_arxiv, capsys):
+    row = _add_with_summary(capsys)
+    pdf = library.resolve_pdf_path(row["pdf_path"])
+    assert pdf.exists() and _rows("chunks") == 1 and _rows("embeddings") == 1 and _rows("summaries") == 1
+    assert retriever.search("attention", top_k=3)                        # searchable before
+
+    removed = library.remove_paper("1706.03762")
+    assert removed["chunks"] == 1 and removed["summary"] and removed["pdf_deleted"] == pdf
+    assert database.get_paper("1706.03762") is None
+    assert (_rows("chunks"), _rows("embeddings"), _rows("summaries")) == (0, 0, 0)
+    assert not pdf.exists()
+    assert retriever.search("attention", top_k=3) == []                 # indexes noticed
+    with pytest.raises(KeyError):
+        library.remove_paper("1706.03762")
+    assert database.delete_paper("1706.03762") is False
+
+
+def test_remove_paper_can_keep_the_pdf(tmp_data_dir, fake_arxiv, capsys):
+    row = _add_with_summary(capsys)
+    removed = library.remove_paper("1706.03762", delete_pdf=False)
+    assert removed["pdf_deleted"] is None and removed["pdf_kept"] == "kept as asked"
+    assert library.resolve_pdf_path(row["pdf_path"]).exists()
+
+
+def test_remove_never_deletes_a_pdf_outside_the_pdf_folder(tmp_data_dir, fake_arxiv, tmp_path, capsys):
+    _add_with_summary(capsys)
+    outside = tmp_path / "my_own_copy.pdf"
+    outside.write_bytes(b"%PDF-1.4")
+    database.set_pdf_path("1706.03762", str(outside))
+    removed = library.remove_paper("1706.03762")
+    assert removed["pdf_kept"] == "outside the library's PDF folder" and outside.exists()
+
+
+def test_remove_keeps_a_pdf_another_paper_uses(tmp_data_dir, fake_arxiv, capsys):
+    row = _add_with_summary(capsys)
+    other = Paper(arxiv_id="2401.12345", title="Other", authors=["X"], abstract="",
+                  published="2024-01-01", pdf_url="u", primary_category="cs.CL")
+    database.add_paper(other)
+    database.set_pdf_path("2401.12345", row["pdf_path"])
+    removed = library.remove_paper("1706.03762")
+    assert removed["pdf_kept"] == "another paper uses it"
+    assert library.resolve_pdf_path(row["pdf_path"]).exists()
+
+
+def test_remove_command_with_yes(tmp_data_dir, fake_arxiv, capsys):
+    _add_with_summary(capsys)
+    assert main(["remove", "1706.03762", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "✓ removed [1706.03762] (1 chunks, summary, PDF)" in out
+    assert database.get_paper("1706.03762") is None
+
+
+@pytest.mark.parametrize("answer, removed", [("y", True), ("YES", True), ("n", False), ("", False)])
+def test_remove_command_asks_first(tmp_data_dir, fake_arxiv, capsys, answer, removed):
+    from app.main import build_parser, cmd_remove
+    _add_with_summary(capsys)
+    args = build_parser().parse_args(["remove", "1706.03762"])
+    prompts = []
+    code = cmd_remove(args, read=lambda prompt: prompts.append(prompt) or answer)
+    assert prompts == ["Remove? [y/N] "]
+    assert (database.get_paper("1706.03762") is None) == removed
+    assert code == (0 if removed else 1)
+    if not removed:
+        assert "Nothing removed." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("error", [EOFError, KeyboardInterrupt])
+def test_remove_command_ctrl_d_means_no(tmp_data_dir, fake_arxiv, capsys, error):
+    from app.main import build_parser, cmd_remove
+    _add_with_summary(capsys)
+
+    def read(prompt):
+        raise error
+
+    assert cmd_remove(build_parser().parse_args(["remove", "1706.03762"]), read=read) == 1
+    assert database.get_paper("1706.03762") is not None
+
+
+def test_remove_command_refuses_without_a_terminal(tmp_data_dir, fake_arxiv, monkeypatch, capsys):
+    _add_with_summary(capsys)
+    monkeypatch.setattr("app.main._is_interactive", lambda: False)
+    assert main(["remove", "1706.03762"]) == 1
+    assert "add --yes" in capsys.readouterr().err
+    assert database.get_paper("1706.03762") is not None
+
+
+def test_remove_command_keep_pdf_and_bad_ids(tmp_data_dir, fake_arxiv, capsys):
+    row = _add_with_summary(capsys)
+    code = main(["remove", "1706.03762", "2401.12345", "junk", "1706.03762", "-y", "--keep-pdf"])
+    captured = capsys.readouterr()
+    assert code == 1                                                      # some IDs failed
+    assert "✗ 2401.12345: 2401.12345 is not in your library" in captured.err
+    assert "✗ junk: not a valid arXiv ID" in captured.err
+    assert captured.out.count("✓ removed [1706.03762]") == 1            # duplicate ID removed once
+    assert "PDF kept: kept as asked" in captured.out
+    assert library.resolve_pdf_path(row["pdf_path"]).exists()
+
+
+def test_remove_command_with_only_unknown_ids(tmp_data_dir, capsys):
+    assert main(["remove", "2401.12345", "-y"]) == 1
+    assert "This removes" not in capsys.readouterr().out
+
+
+def test_show_counts_chunks_without_embeddings(tmp_data_dir, fake_arxiv, capsys):
+    assert main(["add", "1706.03762"]) == 0
+    with closing(database._connect()) as conn, conn:
+        conn.execute("DELETE FROM embeddings")
+    capsys.readouterr()
+    assert main(["show", "1706.03762"]) == 0
+    assert "1 not embedded yet (run: chunk 1706.03762)" in capsys.readouterr().out

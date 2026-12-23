@@ -199,3 +199,44 @@ def embed_missing(paper_id=None, batch_size=64):
         database.save_embeddings(embedder.model_name, [chunk["id"] for chunk in batch], vectors)
 
     return len(missing)
+
+
+def remove_paper(arxiv_id, delete_pdf=True):
+    """Remove a paper from the library. Returns what was removed.
+
+    Its chunks, embeddings and summary go with it (the search indexes notice
+    the change and rebuild). The PDF is deleted too, unless delete_pdf is
+    False, but only if it is inside the library's PDF folder and no other
+    paper uses it: a PDF stored anywhere else is never touched.
+    Raises KeyError if the paper isn't in the library.
+    """
+    row = database.get_paper(arxiv_id)
+    if row is None:
+        raise KeyError(f"{arxiv_id} is not in your library")
+    removed = {"arxiv_id": arxiv_id, "title": row["title"],
+               "chunks": database.count_chunks(row["id"]),
+               "summary": database.get_summary(row["id"]) is not None,
+               "pdf_deleted": None, "pdf_kept": None}
+
+    pdf = resolve_pdf_path(row["pdf_path"]) if row["pdf_path"] else None
+    shared = pdf is not None and any(
+        other["arxiv_id"] != arxiv_id and other["pdf_path"]
+        and resolve_pdf_path(other["pdf_path"]).resolve() == pdf.resolve()
+        for other in database.list_papers())
+
+    database.delete_paper(arxiv_id)       # the paper is gone even if the file can't be deleted
+
+    if pdf is not None and pdf.exists():
+        if not delete_pdf:
+            removed["pdf_kept"] = "kept as asked"
+        elif pdf.resolve().parent != Path(config.PDF_DIR).resolve():
+            removed["pdf_kept"] = "outside the library's PDF folder"
+        elif shared:
+            removed["pdf_kept"] = "another paper uses it"
+        else:
+            try:
+                pdf.unlink()
+                removed["pdf_deleted"] = pdf
+            except OSError as error:
+                removed["pdf_kept"] = f"could not delete it: {error}"
+    return removed
