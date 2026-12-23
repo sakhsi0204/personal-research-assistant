@@ -240,3 +240,84 @@ def test_bm25_index_finds_a_word_present_in_most_chunks(tmp_data_dir):
     database.replace_chunks(paper_id, [Chunk(i, t, 1, 1) for i, t in enumerate(texts)])
     found = {chunk_id for chunk_id, _ in BM25Index().search("attention", top_n=5)}
     assert found == {chunk_id_of(texts[0]), chunk_id_of(texts[1])}
+
+
+# ---------- spelling normalization ----------
+
+def test_british_and_american_spellings_match():
+    from app.retriever import index_terms
+    assert index_terms("memorisation analysed behaviour") == index_terms("memorization analyzed behavior")
+
+
+def test_normalization_leaves_names_numbers_and_short_words():
+    from app.retriever import normalize_term
+    for term in ["warmup_steps", "0.1", "pdrop", "fmem", "rise", "four", "retriever", "retrieval"]:
+        assert normalize_term(term) == term
+
+
+def test_bm25_finds_american_spelling_from_british_question(tmp_data_dir):
+    database.create_database(quiet=True)
+    paper_id, _ = database.add_paper({"arxiv_id": "3333.33333", "title": "P"})
+    database.replace_chunks(paper_id, [Chunk(0, "we study memorization in diffusion models", 1, 1),
+                                       Chunk(1, "unrelated text about cats", 1, 1)])
+    hits = BM25Index().search("memorisation", top_n=5)
+    assert [chunk_id for chunk_id, _ in hits] == [chunk_id_of("we study memorization in diffusion models")]
+
+
+# ---------- several queries (extra_queries) ----------
+
+@pytest.mark.parametrize("mode", ["hybrid", "bm25", "dense"])
+def test_extra_queries_find_chunks_the_question_misses(library_with_chunks, mode):
+    target = "The encoder is a stack of N = 6 identical layers."
+    plain = search("Pdrop dropout", top_k=1, mode=mode, rerank=False)
+    assert plain[0]["text"] != target
+    both = search("Pdrop dropout", top_k=5, mode=mode, rerank=False,
+                  extra_queries=["encoder stack identical layers"])
+    assert target in [r["text"] for r in both]
+
+
+def test_rerank_uses_best_score_over_all_queries(library_with_chunks, monkeypatch):
+    dropout = "We used a dropout rate Pdrop = 0.1 for the base model."
+    target = "The encoder is a stack of N = 6 identical layers."
+
+    class ScriptedReranker:
+        """The question likes the dropout chunk a bit; the extra query loves target."""
+        def score(self, query, texts):
+            import numpy as np
+            wanted, value = ((dropout, 0.5) if query == "dropout question"
+                             else (target, 0.9))
+            return np.array([value if t == wanted else 0.0 for t in texts], dtype=np.float32)
+
+    monkeypatch.setattr(retriever, "get_reranker", lambda: ScriptedReranker())
+    alone = search("dropout question", top_k=1, extra_queries=None)
+    assert alone[0]["text"] == dropout
+    both = search("dropout question", top_k=2, extra_queries=["encoder layers"])
+    assert [r["text"] for r in both] == [target, dropout]
+    assert [r["score"] for r in both] == pytest.approx([0.9, 0.5])
+
+
+def test_extra_queries_ranks_refer_to_the_original_question(library_with_chunks):
+    results = search("Pdrop", top_k=5, mode="bm25", rerank=False,
+                     extra_queries=["encoder stack identical layers"])
+    by_text = {r["text"]: r for r in results}
+    assert by_text["We used a dropout rate Pdrop = 0.1 for the base model."]["bm25_rank"] == 1
+    assert by_text["The encoder is a stack of N = 6 identical layers."]["bm25_rank"] is None
+
+    hybrid = search("Pdrop", top_k=5, rerank=False, extra_queries=["encoder stack identical layers"])
+    plain = {x["chunk_id"]: x["dense_rank"] for x in search("Pdrop", top_k=5, rerank=False)}
+    assert all(x["dense_rank"] == plain.get(x["chunk_id"]) for x in hybrid)
+
+
+def test_extra_queries_ignores_blank_and_duplicate_queries(library_with_chunks, monkeypatch):
+    seen = []
+    real = retriever._bm25_index.search
+    monkeypatch.setattr(retriever._bm25_index, "search",
+                        lambda q, *a, **k: seen.append(q) or real(q, *a, **k))
+    search("Pdrop", mode="bm25", rerank=False, extra_queries=["", "  ", "Pdrop", " other ", "other"])
+    assert seen == ["Pdrop", "other"]
+
+
+def test_no_extra_queries_matches_previous_behaviour(library_with_chunks):
+    a = search("encoder layers", top_k=3, rerank=False)
+    b = search("encoder layers", top_k=3, rerank=False, extra_queries=[])
+    assert [r["chunk_id"] for r in a] == [r["chunk_id"] for r in b]

@@ -16,6 +16,19 @@ os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
 
 _embedder = None
 
+
+def load_model(model_class, name):
+    """Load a Hugging Face model, from the local cache if it's there.
+
+    Loading normally checks huggingface.co for updates every time, which
+    measured ~11 s slower and can hang when the network is bad. Only a
+    model that isn't downloaded yet is fetched online.
+    """
+    try:
+        return model_class(name, local_files_only=True)
+    except OSError:                      # not in the cache yet
+        return model_class(name)
+
 # Prefixes the model authors recommend for search queries (chunks get none)
 QUERY_PREFIXES = {
     "BAAI/bge-small-en-v1.5": "Represent this sentence for searching relevant passages: ",
@@ -40,7 +53,7 @@ class Embedder:
     def model(self):
         if self._model is None:
             from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer(self.model_name)
+            self._model = load_model(SentenceTransformer, self.model_name)
         return self._model
 
     @property

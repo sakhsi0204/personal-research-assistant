@@ -158,3 +158,31 @@ def test_encode_query_adds_prefix_but_encode_does_not():
     embedder.encode_query("hello")
     embedder.encode(["a chunk"])
     assert seen == ["query: hello", "a chunk"]
+
+
+# ---- load_model: cache first, online only if missing ----------------------------
+
+def test_load_model_uses_the_local_cache_without_network():
+    from app.embeddings import load_model
+    calls = []
+
+    class Model:
+        def __init__(self, name, **kwargs):
+            calls.append(kwargs)
+
+    load_model(Model, "some/model")
+    assert calls == [{"local_files_only": True}]
+
+
+def test_load_model_downloads_when_not_cached():
+    from app.embeddings import load_model
+    calls = []
+
+    class Model:
+        def __init__(self, name, **kwargs):
+            calls.append(kwargs)
+            if kwargs.get("local_files_only"):
+                raise OSError("not in cache")
+
+    load_model(Model, "some/model")
+    assert calls == [{"local_files_only": True}, {}]

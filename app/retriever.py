@@ -14,6 +14,7 @@
 import math
 import re
 
+import numpy as np
 from rank_bm25 import BM25Okapi
 
 from app import config, database, vector_index
@@ -40,6 +41,36 @@ def tokenize(text):
             pieces += [part for part in _PARTS.split(token) if part]
         terms += [piece for piece in pieces if piece not in STOPWORDS]
     return terms
+
+
+# British -> American endings, so "memorisation" and "memorization" match.
+# Applied to chunks and questions alike, so an odd mapping can't cause a mismatch.
+_BRITISH = [(re.compile(r"is(ation|ations|e|ed|es|ing|er|ers)$"), r"iz\1"),
+            (re.compile(r"ys(e|ed|es|ing)$"), r"yz\1"),
+            (re.compile(r"our(s|ed|ing|ite|ites|al)?$"), r"or\1")]
+_normal_cache = {}
+
+
+def normalize_term(term):
+    """US spelling for plain words, so "memorisation" finds "memorization".
+
+    Numbers and joined terms ("warmup_steps", "0.1") are kept exactly.
+    Full stemming was tried and measured worse: it merges words that mean
+    different things in papers (retriever/retrieval, encoder/encoding).
+    """
+    cached = _normal_cache.get(term)
+    if cached is None:
+        cached = term
+        if term.isalpha() and len(term) > 5:
+            for pattern, replacement in _BRITISH:
+                cached = pattern.sub(replacement, cached)
+        _normal_cache[term] = cached
+    return cached
+
+
+def index_terms(text):
+    """The terms BM25 indexes and searches for: tokenize, then normalize_term."""
+    return [normalize_term(term) for term in tokenize(text)]
 
 
 class LuceneBM25(BM25Okapi):
@@ -71,7 +102,7 @@ class BM25Index:
 
         chunks = database.all_chunks()
         self.chunk_ids = [chunk["id"] for chunk in chunks]
-        corpus = [tokenize(chunk["text"]) for chunk in chunks]
+        corpus = [index_terms(chunk["text"]) for chunk in chunks]
         # BM25Okapi can't be built from zero documents
         self.bm25 = LuceneBM25(corpus) if corpus else None
         self.fingerprint = current
@@ -80,7 +111,7 @@ class BM25Index:
     def search(self, query, top_n, chunk_ids=None):
         """Return [(chunk_id, score)], best first; only chunks sharing a term."""
         self.load()
-        terms = tokenize(query)
+        terms = index_terms(query)
         if self.bm25 is None or not terms:
             return []
 
@@ -124,17 +155,22 @@ def chunk_ids_for(arxiv_ids):
     return database.chunk_ids_for_papers(paper_ids)
 
 
-def search(query, top_k=None, arxiv_ids=None, mode="hybrid", rerank=True):
+def search(query, top_k=None, arxiv_ids=None, mode="hybrid", rerank=True, extra_queries=None):
     """Find the chunks that best answer the question.
 
     mode: "hybrid" (BM25 + dense, fused), "dense" or "bm25".
     rerank: re-score the best candidates with the reranker (if one is set).
     arxiv_ids limits the search to those papers; an unsaved paper raises KeyError.
+    extra_queries: other wordings of the question (e.g. from rag.rewrite_queries).
+    Every query is searched, all the lists are fused, and the reranker gives
+    each chunk its best score over all queries, so a chunk that matches one
+    good wording isn't buried by a misleading word in another.
 
     Returns dicts with chunk_id, score, dense_rank, bm25_rank, reranked,
     text, page_start, page_end, arxiv_id and title, best first. `score` is
     the reranker's score if reranked, otherwise the fused/dense/BM25 score.
-    Ranks are 1-based positions in each method's list (None if not found).
+    Ranks are 1-based positions in each method's list for the original
+    query (None if not found there).
     """
     if not query or not query.strip():
         raise ValueError("query must not be empty")
@@ -145,22 +181,31 @@ def search(query, top_k=None, arxiv_ids=None, mode="hybrid", rerank=True):
     if top_k < 1:
         raise ValueError("top_k must be at least 1")
 
+    queries = [query]
+    for extra in extra_queries or []:
+        if extra and extra.strip() and extra.strip() not in queries:
+            queries.append(extra.strip())
+
     chunk_ids = chunk_ids_for(arxiv_ids)
     candidates_per_method = max(config.RETRIEVAL_CANDIDATES, top_k)
 
-    dense_hits, bm25_hits = [], []
-    if mode in ("hybrid", "dense"):
-        dense_hits = vector_index.dense_hits(query, candidates_per_method, chunk_ids)
-    if mode in ("hybrid", "bm25"):
-        bm25_hits = _bm25_index.search(query, candidates_per_method, chunk_ids)
+    lists = []          # [(dense_hits, bm25_hits)] per query
+    for q in queries:
+        dense_hits, bm25_hits = [], []
+        if mode in ("hybrid", "dense"):
+            dense_hits = vector_index.dense_hits(q, candidates_per_method, chunk_ids)
+        if mode in ("hybrid", "bm25"):
+            bm25_hits = _bm25_index.search(q, candidates_per_method, chunk_ids)
+        lists.append((dense_hits, bm25_hits))
 
-    dense_rank = {chunk_id: rank for rank, (chunk_id, _) in enumerate(dense_hits, start=1)}
-    bm25_rank = {chunk_id: rank for rank, (chunk_id, _) in enumerate(bm25_hits, start=1)}
+    dense_rank = {chunk_id: rank for rank, (chunk_id, _) in enumerate(lists[0][0], start=1)}
+    bm25_rank = {chunk_id: rank for rank, (chunk_id, _) in enumerate(lists[0][1], start=1)}
 
-    if mode == "hybrid":
-        ranked = reciprocal_rank_fusion([[i for i, _ in dense_hits], [i for i, _ in bm25_hits]])
+    if mode == "hybrid" or len(queries) > 1:
+        ranked = reciprocal_rank_fusion(
+            [[i for i, _ in hits] for pair in lists for hits in pair if hits])
     else:
-        ranked = dense_hits or bm25_hits
+        ranked = lists[0][0] or lists[0][1]
 
     reranker = get_reranker() if rerank else None
     if reranker is not None:
@@ -170,7 +215,10 @@ def search(query, top_k=None, arxiv_ids=None, mode="hybrid", rerank=True):
     ranked = [(chunk_id, score) for chunk_id, score in ranked if chunk_id in chunks]
 
     if reranker is not None and ranked:
-        scores = reranker.score(query, [chunks[chunk_id]["text"] for chunk_id, _ in ranked])
+        texts = [chunks[chunk_id]["text"] for chunk_id, _ in ranked]
+        scores = reranker.score(queries[0], texts)
+        for q in queries[1:]:
+            scores = np.maximum(scores, reranker.score(q, texts))
         order = sorted(range(len(ranked)), key=lambda i: -scores[i])   # stable for ties
         ranked = [(ranked[i][0], float(scores[i])) for i in order]
 

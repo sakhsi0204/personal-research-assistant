@@ -7,7 +7,9 @@ Run from the project root:
     python -m app.main list
     python -m app.main chunk              # (re)chunk every paper with a PDF
     python -m app.main chunks 1706.03762  # inspect a paper's chunks
-    python -m app.main find "why scale dot products"   # search your library by meaning
+    python -m app.main find "why scale dot products"   # search your library
+    python -m app.main models --check     # check the Gemini key and model work
+    python -m app.main ask "what dropout rate was used?"   # answer with citations
 """
 
 import argparse
@@ -19,7 +21,8 @@ import urllib.error
 import arxiv
 import requests
 
-from app import arxiv_client, database, library, retriever
+from app import arxiv_client, config, database, library, rag, retriever
+from app.llm import LLMError, get_llm
 from app.embeddings import get_embedder
 
 NETWORK_ERRORS = (urllib.error.URLError, arxiv.ArxivError, requests.exceptions.RequestException)
@@ -280,6 +283,107 @@ def cmd_find(args):
     return 0
 
 
+def _fill_lines(text, width):
+    """Wrap text to width but keep its line breaks, so lists stay lists."""
+    lines = []
+    for line in text.splitlines():
+        if not line.strip():
+            lines.append("")
+            continue
+        bullet = line[:len(line) - len(line.lstrip())] + ("  " if line.lstrip().startswith(("- ", "* ")) else "")
+        lines.append(textwrap.fill(line.strip(), width=width,
+                                   initial_indent=line[:len(line) - len(line.lstrip())],
+                                   subsequent_indent=bullet))
+    return "\n".join(lines)
+
+
+def cmd_ask(args):
+    """Answer a question from your papers, with checked citations."""
+    database.create_database(quiet=True)
+    try:
+        arxiv_ids = [arxiv_client.normalize_arxiv_id(i) for i in args.papers] if args.papers else None
+        answer = rag.ask(args.question, arxiv_ids=arxiv_ids, top_k=args.top_k,
+                         mode=args.mode, rerank=not args.no_rerank,
+                         rewrite=args.rewrite)
+    except KeyError as error:
+        print(f"Error: {error.args[0]}", file=sys.stderr)
+        return 1
+    except LLMError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+    width = _text_width()
+    print(_fill_lines(answer.text, width))
+
+    if answer.cited_sources:
+        print("\nSources:")
+        for source in answer.cited_sources:
+            print(f"  [{source.number}] {source.title}, {source.pages}  (arXiv {source.arxiv_id})")
+
+    if answer.invalid_citations:
+        numbers = ", ".join(f"[{n}]" for n in answer.invalid_citations)
+        print(f"\nWarning: the answer cites {numbers}, which "
+              f"{'is' if len(answer.invalid_citations) == 1 else 'are'} not among the "
+              f"{len(answer.sources)} passages it was given. Treat those claims with care.",
+              file=sys.stderr)
+    if answer.uncited:
+        print("\nWarning: the answer cites no passages, so it can't be checked.", file=sys.stderr)
+    if answer.truncated:
+        print("\nNote: the answer was cut off because it hit the length limit.", file=sys.stderr)
+    if not answer.sources:
+        print("\nNo passages matched. Add papers with:  python -m app.main add <arxiv_id>")
+    elif answer.not_found:
+        print("\nTip: the search may have missed the right passage, often because the question's "
+              "wording differs from the paper's.")
+        if not args.rewrite:
+            print("  - Try again with --rewrite: Gemini rewrites the question into search queries "
+                  "using the papers' abstracts.")
+        print("  - Or rephrase it in the paper's own terms, or use more passages with -k 10. "
+              "--show-sources shows what was searched.")
+
+    if args.show_sources and answer.sources:
+        print("\nAll passages given to Gemini:")
+        for source in answer.sources:
+            used = "cited" if source.number in answer.cited else "not cited"
+            print(f"\n  [{source.number}] {source.title}, {source.pages}  ({used})")
+            print(textwrap.indent(textwrap.fill(
+                textwrap.shorten(source.text, 400, placeholder="…"), width=width - 4), "    "))
+
+    if answer.rewrite_error:
+        print(f"\nNote: couldn't rewrite the question for search, so it was searched as typed "
+              f"({answer.rewrite_error.splitlines()[0]})", file=sys.stderr)
+    if args.verbose and answer.search_queries:
+        print("\nAlso searched for:")
+        for query in answer.search_queries:
+            print(f"  - {query}")
+    if args.verbose and answer.model:
+        print(f"\n({answer.model} · {answer.input_tokens} tokens in, {answer.output_tokens} out · "
+              f"search {answer.retrieval_seconds:.1f}s, answer {answer.generation_seconds:.1f}s)")
+    return 0
+
+
+def cmd_models(args):
+    """List the Gemini models the API key can use, or test the configured one."""
+    llm = get_llm()
+    try:
+        if args.check:
+            result = llm.generate("Reply with exactly: OK", max_output_tokens=20)
+            print(f"✓ {result.model} answered in {result.seconds:.1f}s: {result.text!r}")
+            return 0
+        names = llm.list_models()
+    except LLMError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+    for name in names:
+        marker = "  ← GEMINI_MODEL" if name == config.GEMINI_MODEL else ""
+        print(f"{name}{marker}")
+    if config.GEMINI_MODEL not in names:
+        print(f"\nWarning: GEMINI_MODEL={config.GEMINI_MODEL!r} is not in this list.", file=sys.stderr)
+        return 1
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="python -m app.main",
                                      description="Personal Research Assistant")
@@ -316,6 +420,27 @@ def build_parser():
                       help="hybrid (default): keywords + meaning; dense: meaning only; bm25: keywords only")
     find.add_argument("--no-rerank", action="store_true", help="skip the reranker")
     find.set_defaults(func=cmd_find)
+
+    ask = sub.add_parser("ask", help="answer a question from your papers, with citations")
+    ask.add_argument("question")
+    ask.add_argument("--papers", nargs="+", metavar="arxiv_id", help="only use these papers")
+    ask.add_argument("-k", "--top-k", type=int, default=None,
+                     help="how many passages to give Gemini (default: TOP_K, 5)")
+    ask.add_argument("--mode", choices=retriever.MODES, default="hybrid",
+                     help="how passages are found (default: hybrid)")
+    ask.add_argument("--no-rerank", action="store_true", help="skip the reranker")
+    ask.add_argument("--rewrite", action="store_true",
+                     help="let Gemini rewrite the question into search queries using the papers' "
+                          "abstracts first (try it when no answer is found)")
+    ask.add_argument("--show-sources", action="store_true",
+                     help="also print every passage Gemini was given")
+    ask.add_argument("-v", "--verbose", action="store_true", help="show model, tokens and timing")
+    ask.set_defaults(func=cmd_ask)
+
+    models = sub.add_parser("models", help="list Gemini models your API key can use")
+    models.add_argument("--check", action="store_true",
+                        help="send one tiny test prompt to the configured model")
+    models.set_defaults(func=cmd_models)
 
     chunks = sub.add_parser("chunks", help="show a paper's chunks and their pages")
     chunks.add_argument("arxiv_id")

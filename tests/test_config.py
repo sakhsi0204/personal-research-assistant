@@ -32,7 +32,8 @@ def test_ensure_dirs_can_run_twice(tmp_data_dir):
 def test_env_example_parses_to_valid_settings():
     from dotenv import dotenv_values
     values = dotenv_values(config.PROJECT_ROOT / ".env.example")
-    assert values["GEMINI_MODEL"] == ""          # inline comment is not part of the value
+    assert values["GEMINI_MODEL"] == "gemini-3.5-flash-lite"   # inline comment not included
+    assert values["GEMINI_THINKING_LEVEL"] == ""
     assert values["CHUNK_SIZE"] == "auto"
     assert values["CHUNK_OVERLAP"] == "auto"
     assert int(values["TOP_K"]) >= 1

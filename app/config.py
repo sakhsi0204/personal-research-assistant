@@ -16,9 +16,13 @@ TEXT_DIR = DATA_DIR / "text"
 INDEX_DIR = DATA_DIR / "indexes"
 DB_PATH = DATA_DIR / "research_papers.db"
 
-# Gemini
+# Gemini. Model names change over time: `python -m app.main models` lists
+# the ones your key can use. Empty GEMINI_MODEL uses the default below.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
+# Optional: "low" / "high" for models with a thinking step; empty = model default
+GEMINI_THINKING_LEVEL = os.getenv("GEMINI_THINKING_LEVEL", "").strip()
+
 
 def _int_or_auto(name, default="auto"):
     """Read a whole-number setting; "auto" (or empty) gives None."""

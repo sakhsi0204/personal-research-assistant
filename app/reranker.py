@@ -10,6 +10,7 @@ import os
 import numpy as np
 
 from app import config
+from app.embeddings import load_model
 
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
@@ -31,7 +32,7 @@ class Reranker:
     def model(self):
         if self._model is None:
             from sentence_transformers import CrossEncoder
-            self._model = CrossEncoder(self.model_name)
+            self._model = load_model(CrossEncoder, self.model_name)
         return self._model
 
     @property

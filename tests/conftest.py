@@ -201,3 +201,12 @@ def no_reranker(monkeypatch):
     """Turn reranking off (RERANKER_MODEL empty)."""
     from app import config
     monkeypatch.setattr(config, "RERANKER_MODEL", "")
+
+
+@pytest.fixture(autouse=True)
+def no_real_gemini(monkeypatch):
+    """No test can call the real Gemini API: the key is blanked for every test."""
+    from app import config, llm
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(config, "GEMINI_MODEL", "test-model")
+    monkeypatch.setattr(llm, "_llm", None)
