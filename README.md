@@ -6,8 +6,6 @@ Retrieval runs **locally** (parsing, embeddings, hybrid search, reranking). Only
 
 Retrieval quality is **measured, not assumed**: the project includes a hand-built question benchmark and reports retrieval and answer-quality numbers for every configuration.
 
-> 🚧 **Work in progress.** This README describes the finished project. See [Roadmap](#roadmap) for what is built so far.
-
 ---
 
 ## Features
@@ -330,7 +328,7 @@ Benchmark library: 30 papers, 718 chunks.
 
 ### Answers: does retrieval help?
 
-*These results are from the hand-written questions on the original 4-paper library. The run over both question sets on the 30-paper benchmark library stopped at the free tier's daily limit of 500 requests; `python -m eval.run_answers` continues it, and this table will be replaced with its results.*
+*These results are from the hand-written questions on the original 4-paper library. Repeating the answer evaluation on the 30-paper benchmark library (both question sets, three conditions, each answer graded) takes about 820 Gemini requests, more than the free tier's daily limit of 500. `python -m eval.run_answers` resumes from the answers already saved in `eval/results/`, so it can be finished over two days.*
 
 The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, temperature 0, low thinking) three ways:
 
@@ -382,13 +380,15 @@ The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, tempera
 
 ---
 
-## Roadmap
+## Build log
+
+All components are built and tested.
 
 | # | Component | Status |
 |---|---|---|
 | 1 | PDF download and page-by-page text extraction | ✅ Done |
 | 2 | SQLite paper storage (basic schema) | ✅ Done |
-| 3 | Keyword search (TF-IDF prototype) | ✅ Done, to become the BM25 half of hybrid search |
+| 3 | Keyword search (TF-IDF prototype) | ✅ Done: replaced by BM25 in hybrid search; kept as the baseline in the evaluation |
 | 4 | Project cleanup: config, `.env`, requirements, `data/` folder | ✅ Done |
 | 5 | arXiv search client and extended database schema | ✅ Done |
 | 6 | Page-aware chunking | ✅ Done |
@@ -399,10 +399,10 @@ The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, tempera
 | 10 | RAG answers with page citations | ✅ Done: `ask` answers with checked `[n]` citations and says when the papers don't answer |
 | 11 | Questions across several papers | ✅ Done: `ask --papers A B ...` searches each paper separately and answers paper by paper |
 | 12 | Structured summaries | ✅ Done: `summarize` writes, checks and saves page-cited summaries |
-| 13 | Evaluation benchmark and results | ✅ Done: 30-paper benchmark library, 54 hand-written + 82 QASPER questions; default retrieval best on QASPER (Recall@5 0.81); RAG 88% correct at 1/7 the tokens of the whole paper. Answer run on QASPER pending (daily API limit) |
+| 13 | Evaluation benchmark and results | ✅ Done: 30-paper benchmark library, 54 hand-written + 82 QASPER questions; default retrieval best on QASPER (Recall@5 0.81); RAG 88% correct at 1/7 the tokens of the whole paper (answer quality measured on the 4-paper library) |
 | 14 | Command-line interface (`main.py`) | ✅ Done: `search`, `add`, `list`, `show`, `remove`, `find`, `chunk(s)`, `ask`, `summarize`, `models` |
-| 15 | Streamlit dashboard | ✅ |
-| 16 | pytest suite | ✅ Done: 623 tests over every module, the evaluation scripts and the dashboard (AppTest); real-model and real-PDF tests marked |
+| 15 | Streamlit dashboard | ✅ Done: Ask, Library and Search tabs; models stay loaded between questions |
+| 16 | pytest suite | ✅ Done: 612 tests over every module, the evaluation scripts and the dashboard (AppTest); real-model and real-PDF tests marked |
 
 ---
 
