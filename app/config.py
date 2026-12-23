@@ -26,6 +26,9 @@ GEMINI_THINKING_LEVEL = os.getenv("GEMINI_THINKING_LEVEL", "").strip()
 # need one step of inference (e.g. "earlier than fmem" -> the paper's early
 # signal); "low" fixed that for ~2 s more per answer. Empty = GEMINI_THINKING_LEVEL.
 ANSWER_THINKING_LEVEL = os.getenv("ANSWER_THINKING_LEVEL", "low").strip()
+# Seconds to wait for one Gemini response before giving up on it (then retried
+# like a network error). Without a limit a stalled connection hangs forever.
+GEMINI_TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "120"))
 
 # Questions over several papers (`ask --papers A B ...`): each paper is searched
 # on its own and contributes this many passages, so no paper is crowded out.

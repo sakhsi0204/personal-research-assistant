@@ -88,6 +88,17 @@ def _move_legacy_table(conn):
     print(f"Old papers table kept as '{LEGACY_TABLE}'")
 
 
+SUMMARIES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS summaries(
+    paper_id INTEGER PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
+    content TEXT NOT NULL,                    -- the summary as JSON
+    model TEXT NOT NULL,                      -- Gemini model that wrote it
+    source_hash TEXT NOT NULL,                -- hash of the paper text + prompt version it came from
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+)
+"""
+
+
 def create_database(quiet=False):
     """Create the tables if needed. Safe to call any number of times."""
 
@@ -99,6 +110,7 @@ def create_database(quiet=False):
         conn.execute(SCHEMA)
         conn.execute(CHUNKS_SCHEMA)
         conn.execute(EMBEDDINGS_SCHEMA)
+        conn.execute(SUMMARIES_SCHEMA)
 
     if not quiet:
         print("Database Created Successfully")
@@ -367,3 +379,26 @@ def view_papers():
         (row["id"], row["title"], ", ".join(json.loads(row["authors"])), row["pdf_path"])
         for row in rows
     ]
+
+
+# ---------- summaries ----------
+
+def save_summary(paper_id, content, model, source_hash):
+    """Store (or replace) a paper's summary. content is a JSON string."""
+    json.loads(content)                       # refuse anything that isn't JSON
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            """INSERT INTO summaries(paper_id, content, model, source_hash)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT(paper_id) DO UPDATE SET content = excluded.content,
+                   model = excluded.model, source_hash = excluded.source_hash,
+                   created_at = datetime('now')""",
+            (int(paper_id), content, model, source_hash),
+        )
+
+
+def get_summary(paper_id):
+    """The stored summary row as a dict (content still JSON text), or None."""
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT * FROM summaries WHERE paper_id = ?", (int(paper_id),)).fetchone()
+    return dict(row) if row else None

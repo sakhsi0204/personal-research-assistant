@@ -21,7 +21,9 @@ import urllib.error
 import arxiv
 import requests
 
-from app import arxiv_client, config, database, library, rag, retriever
+import json
+
+from app import arxiv_client, config, database, library, rag, retriever, summarizer
 from app.llm import LLMError, get_llm
 from app.embeddings import get_embedder
 
@@ -365,6 +367,67 @@ def cmd_ask(args):
     return 0
 
 
+def _pages_label(pages):
+    if not pages:
+        return "(no page)"
+    return f"(p.{pages[0]})" if len(pages) == 1 else f"(pp.{', '.join(map(str, pages))})"
+
+
+def _print_summary(summary, width):
+    print(f"{summary.title}  (arXiv {summary.arxiv_id})")
+    for name in summarizer.SECTIONS:
+        print(f"\n{summarizer.SECTION_TITLES[name]}")
+        points = summary.sections.get(name, [])
+        if not points:
+            print("  - The paper doesn't state any." if name == "limitations" else "  - (none)")
+        for point in points:
+            print(textwrap.fill(f"{point['text']} {_pages_label(point['pages'])}", width=width,
+                                initial_indent="  - ", subsequent_indent="    "))
+
+
+def cmd_summarize(args):
+    """Structured summary of each paper: problem, method, key results, limitations."""
+    database.create_database(quiet=True)
+    width, failures = _text_width(), 0
+    for i, raw_id in enumerate(args.arxiv_ids):
+        if i:
+            print("\n" + "─" * min(width, 60) + "\n")
+        try:
+            summary = summarizer.summarize(arxiv_client.normalize_arxiv_id(raw_id), refresh=args.refresh)
+        except (KeyError, FileNotFoundError) as error:
+            print(f"Error: {error.args[0] if isinstance(error, KeyError) else error}", file=sys.stderr)
+            failures += 1
+            continue
+        except (LLMError, ValueError) as error:
+            print(f"Error [{raw_id}]: {error}", file=sys.stderr)
+            failures += 1
+            continue
+
+        if args.json:
+            print(json.dumps({"arxiv_id": summary.arxiv_id, "title": summary.title,
+                              "model": summary.model, **summary.sections}, indent=2))
+        else:
+            _print_summary(summary, width)
+
+        if summary.invalid_pages:
+            print(f"\nWarning: removed citations to pages not in the paper: {summary.invalid_pages}",
+                  file=sys.stderr)
+        if summary.uncited_points:
+            print(f"\nWarning: {summary.uncited_points} point(s) have no page to check them against.",
+                  file=sys.stderr)
+        if summary.omitted_pages:
+            print(f"\nNote: the paper was too long to send whole; pages "
+                  f"{summary.omitted_pages[0]}-{summary.omitted_pages[-1]} were left out.", file=sys.stderr)
+        if not args.json:
+            if summary.cached:
+                print(f"\n(saved summary from {summary.created_at}, {summary.model} · "
+                      f"--refresh to write a new one)")
+            elif args.verbose:
+                print(f"\n({summary.model} · {summary.input_tokens} tokens in, "
+                      f"{summary.output_tokens} out · {summary.seconds:.1f}s)")
+    return 1 if failures else 0
+
+
 def cmd_models(args):
     """List the Gemini models the API key can use, or test the configured one."""
     llm = get_llm()
@@ -442,6 +505,15 @@ def build_parser():
                      help="also print every passage Gemini was given")
     ask.add_argument("-v", "--verbose", action="store_true", help="show model, tokens and timing")
     ask.set_defaults(func=cmd_ask)
+
+    summarize = sub.add_parser("summarize", help="structured summary of a paper "
+                                                 "(problem, method, key results, limitations)")
+    summarize.add_argument("arxiv_ids", nargs="+", metavar="arxiv_id")
+    summarize.add_argument("--refresh", action="store_true",
+                           help="write a new summary instead of using the saved one")
+    summarize.add_argument("--json", action="store_true", help="print the summary as JSON")
+    summarize.add_argument("-v", "--verbose", action="store_true", help="show model, tokens and timing")
+    summarize.set_defaults(func=cmd_summarize)
 
     models = sub.add_parser("models", help="list Gemini models your API key can use")
     models.add_argument("--check", action="store_true",

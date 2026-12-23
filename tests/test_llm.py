@@ -147,6 +147,32 @@ def test_missing_key_explains_what_to_do(key):
         GeminiClient(api_key=key, model="m").generate("q")
 
 
+def test_client_gets_the_request_timeout_in_ms(monkeypatch):
+    seen = {}
+
+    class FakeGenaiClient:
+        def __init__(self, api_key, http_options):
+            seen.update(api_key=api_key, timeout=http_options.timeout)
+
+    monkeypatch.setattr("google.genai.Client", FakeGenaiClient)
+    monkeypatch.setattr(config, "GEMINI_TIMEOUT", 45.5)
+    GeminiClient(api_key="k", model="m").client
+    assert seen == {"api_key": "k", "timeout": 45500}
+
+
+@pytest.mark.parametrize("seconds", [0, -3])
+def test_bad_timeout_is_rejected(monkeypatch, seconds):
+    monkeypatch.setattr(config, "GEMINI_TIMEOUT", seconds)
+    with pytest.raises(LLMError, match="GEMINI_TIMEOUT"):
+        GeminiClient(api_key="k", model="m").client
+
+
+def test_timed_out_request_is_retried():
+    client, models, waits = make_client(httpx.ReadTimeout("timed out"), response("ok"))
+    assert client.generate("q").text == "ok"
+    assert len(models.calls) == 2 and len(waits) == 1
+
+
 def test_empty_prompt_is_rejected():
     client, models, _ = make_client()
     with pytest.raises(ValueError):
@@ -275,3 +301,23 @@ def test_thinking_fallback_happens_only_once():
     with pytest.raises(LLMError):
         client.generate("q", thinking_level="low")
     assert len(models.calls) == 2
+
+
+# ---------- structured output ----------
+
+def test_response_schema_requests_json():
+    from app.summarizer import PaperSummary
+    client, models, _ = make_client(response('{"a": 1}'), response("plain"))
+    client.generate("q", response_schema=PaperSummary)
+    client.generate("q")
+    with_schema, without = (c["config"] for c in models.calls)
+    assert with_schema.response_mime_type == "application/json"
+    assert with_schema.response_schema is not None
+    assert without.response_mime_type is None and without.response_schema is None
+
+
+def test_schema_kept_when_retrying_without_thinking():
+    from app.summarizer import PaperSummary
+    client, models, _ = make_client(api_error(400, "thinking not supported"), response("{}"))
+    client.generate("q", thinking_level="low", response_schema=PaperSummary)
+    assert models.calls[1]["config"].response_mime_type == "application/json"

@@ -56,10 +56,16 @@ class GeminiClient:
                     "and add it to the .env file."
                 )
             from google import genai
-            self._client = genai.Client(api_key=self.api_key)
+            from google.genai import types
+            if config.GEMINI_TIMEOUT <= 0:
+                raise LLMError("GEMINI_TIMEOUT must be a positive number of seconds.")
+            self._client = genai.Client(
+                api_key=self.api_key,
+                http_options=types.HttpOptions(timeout=int(config.GEMINI_TIMEOUT * 1000)))  # in ms
         return self._client
 
-    def _config(self, system, temperature, max_output_tokens, thinking_level=""):
+    def _config(self, system, temperature, max_output_tokens, thinking_level="",
+                response_schema=None):
         from google.genai import types
         thinking = None
         if thinking_level:
@@ -69,16 +75,21 @@ class GeminiClient:
             temperature=temperature,
             max_output_tokens=max_output_tokens,
             thinking_config=thinking,
+            response_mime_type="application/json" if response_schema is not None else None,
+            response_schema=response_schema,
         )
 
     def generate(self, prompt, system=None, temperature=0.2, max_output_tokens=2048,
-                 thinking_level=None):
+                 thinking_level=None, response_schema=None):
         """Send a prompt and return a GenerationResult.
 
         thinking_level ("minimal", "low", "medium", "high") lets the model
         reason before answering; None uses GEMINI_THINKING_LEVEL, "" the
         model's default. A model that doesn't accept thinking levels is
         asked again without one.
+
+        response_schema (a pydantic model or JSON schema) makes Gemini reply
+        with JSON in that shape (structured output); the text is the JSON.
 
         Retries rate limits, server errors and network failures (waiting
         longer each time); raises LLMError for everything else, or once
@@ -92,7 +103,8 @@ class GeminiClient:
 
         if thinking_level is None:
             thinking_level = config.GEMINI_THINKING_LEVEL
-        request_config = self._config(system, temperature, max_output_tokens, thinking_level)
+        request_config = self._config(system, temperature, max_output_tokens, thinking_level,
+                                      response_schema)
         attempt = 0
         while True:
             started = time.monotonic()
@@ -106,7 +118,8 @@ class GeminiClient:
                 if (thinking_level and getattr(error, "code", None) == 400
                         and "thinking" in str(error).lower()):
                     thinking_level = ""        # e.g. an older model: retry without it, once
-                    request_config = self._config(system, temperature, max_output_tokens)
+                    request_config = self._config(system, temperature, max_output_tokens,
+                                                  response_schema=response_schema)
                     continue
                 retryable, message = _describe(error, self.model)
                 if not retryable or attempt >= self.max_retries:

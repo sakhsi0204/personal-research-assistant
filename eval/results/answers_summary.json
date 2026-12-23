@@ -1,0 +1,41 @@
+{
+ "closed_book": {
+  "n": 48,
+  "correct": 0.4791666666666667,
+  "partial": 0.0625,
+  "wrong": 0.2708333333333333,
+  "refused": 0.1875,
+  "ungraded": 0,
+  "cites_evidence": null,
+  "unanswerable_n": 6,
+  "unanswerable_refused": 0.5,
+  "median_seconds": 1.2721614590263925,
+  "mean_input_tokens": 96.08333333333333
+ },
+ "full_paper": {
+  "n": 48,
+  "correct": 1.0,
+  "partial": 0.0,
+  "wrong": 0.0,
+  "refused": 0.0,
+  "ungraded": 0,
+  "cites_evidence": 0.9166666666666666,
+  "unanswerable_n": 3,
+  "unanswerable_refused": 1.0,
+  "median_seconds": 1.824273916950915,
+  "mean_input_tokens": 19517.125
+ },
+ "rag": {
+  "n": 48,
+  "correct": 0.875,
+  "partial": 0.0,
+  "wrong": 0.125,
+  "refused": 0.0,
+  "ungraded": 0,
+  "cites_evidence": 0.9047619047619048,
+  "unanswerable_n": 6,
+  "unanswerable_refused": 0.8333333333333334,
+  "median_seconds": 2.0773810419486836,
+  "mean_input_tokens": 2872.2708333333335
+ }
+}
