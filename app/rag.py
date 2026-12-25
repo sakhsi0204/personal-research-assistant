@@ -30,6 +30,9 @@ from app import config, database, retriever
 from app.llm import LLMError, get_llm
 
 NOT_FOUND_MARKER = "NOT_IN_SOURCES"
+# Tags from the prompt's structure that the model sometimes echoes into its answer, including
+# misspelt ones ("</papers_in_space>"); seen in 6% of benchmark answers before this cleanup.
+_ECHOED_TAG = re.compile(r"</?\s*(?:papers_in_\w*|instructions|format|paper|passages?|question)\s*>", re.IGNORECASE)
 NOT_FOUND_MESSAGE = "Your papers don't seem to answer this question."
 
 SYSTEM_PROMPT = f"""You are a research assistant. You answer questions about scientific papers using only passages retrieved from the user's own library of papers. Each request contains the passages, then the question.
@@ -121,6 +124,12 @@ class Answer:
     def uncited(self):
         """True if the answer makes claims but cites nothing."""
         return not self.not_found and not self.cited
+
+
+def clean_answer(text):
+    """The model's answer without echoed prompt tags, and without the blank lines they leave."""
+    text = _ECHOED_TAG.sub("", text or "")
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(line.rstrip() for line in text.splitlines())).strip()
 
 
 def parse_citations(text):
@@ -267,15 +276,16 @@ def ask(question, arxiv_ids=None, top_k=None, mode="hybrid", rerank=True, rewrit
                                 temperature=0.0, max_output_tokens=2048,
                                 thinking_level=config.ANSWER_THINKING_LEVEL or None)
 
+    text = clean_answer(result.text)
     answer = Answer(
-        question=question, text=result.text, sources=sources,
+        question=question, text=text, sources=sources,
         truncated=result.truncated, model=result.model,
         input_tokens=result.input_tokens, output_tokens=result.output_tokens,
         retrieval_seconds=retrieval_seconds, generation_seconds=result.seconds,
         search_queries=extra, rewrite_error=rewrite_error, papers=papers if several else [],
     )
 
-    if NOT_FOUND_MARKER in result.text and len(result.text.strip()) <= len(NOT_FOUND_MARKER) + 5:
+    if NOT_FOUND_MARKER in text and len(text) <= len(NOT_FOUND_MARKER) + 5:
         answer.text = NOT_FOUND_MESSAGE
         answer.not_found = True
         return answer
@@ -284,6 +294,6 @@ def ask(question, arxiv_ids=None, top_k=None, mode="hybrid", rerank=True, rewrit
     answer.text = answer.text.replace(NOT_FOUND_MARKER, "").strip()
 
     valid = {source.number for source in sources}
-    for number in parse_citations(result.text):
+    for number in parse_citations(text):
         (answer.cited if number in valid else answer.invalid_citations).append(number)
     return answer

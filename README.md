@@ -328,32 +328,49 @@ Benchmark library: 30 papers, 718 chunks.
 
 ### Answers: does retrieval help?
 
-*These results are from the hand-written questions on the original 4-paper library. Repeating the answer evaluation on the 30-paper benchmark library (both question sets, three conditions, each answer graded) takes about 820 Gemini requests, more than the free tier's daily limit of 500. `python -m eval.run_answers` resumes from the answers already saved in `eval/results/`, so it can be finished over two days.*
+The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, temperature 0, low thinking) three ways, on the 30-paper benchmark library. Hand-written questions search the **whole library** with RAG; QASPER questions search **their own paper**.
 
-The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, temperature 0, low thinking) three ways:
+**Hand-written questions** (48 answerable, 6 unanswerable):
 
 | Answering setup | Correct | Partial | Wrong | Refused | Cites the evidence | Refuses unanswerable | Median latency | Input tokens / question |
 |---|---|---|---|---|---|---|---|---|
 | Gemini alone (paper title only) | 48% | 6% | 27% | 19% | — | 3 of 6 | 1.3 s | 96 |
 | Gemini + whole paper in the prompt | **100%** | 0% | 0% | 0% | 92% | 3 of 3² | 1.8 s | 19,517 |
-| **Gemini + RAG (this app, whole library)** | 88% | 0% | 12% | 0% | 90% | 5 of 6 | 2.1 s | **2,872** |
+| **Gemini + RAG (this app, 30-paper library)** | 90% | 0% | 10% | 0% | 88% | 3 of 6 | 2.6 s | **2,862** |
+
+**QASPER questions** (75 answerable, 7 unanswerable):
+
+| Answering setup | Correct | Partial | Wrong | Refused | Cites the evidence | Refuses unanswerable | Median latency | Input tokens / question |
+|---|---|---|---|---|---|---|---|---|
+| Gemini alone (paper title only) | 29% | 5% | 41% | 24% | — | 1 of 7 | 2.4 s | 96 |
+| Gemini + whole paper in the prompt | **84%** | 1% | 15% | 0% | 92% | 1 of 7 | 2.3 s | 9,700 |
+| **Gemini + RAG (this app, own paper)** | 73% | 5% | 21% | 0% | 84% | 0 of 7³ | 3.0 s | **2,783** |
 
 ² The three "unanswerable" questions about no particular paper have no paper to send.
+³ Counts only the formal refusal. In prose, RAG said the passages don't cover the question for 5 of the 7.
 
-- **Gemini alone gets half the questions right** and confidently answers 27% wrongly. Half of its wrong or partial answers (8 of 16) are about the 2020 RAG paper, which it clearly knows but misremembers (EM 44.4 instead of 44.5, "more factual in 40.4%" instead of 42.7%, DPR instead of BM25 on FEVER). For the newest papers it mostly refuses (all 9 of its refusals) or invents ("equivalence is undecidable" instead of EXPSPACE-complete).
-- **The whole paper in the prompt is the most accurate** (48/48), at 6.8× RAG's input tokens. It works here because each paper fits in the context window; it can't search a library, and the cost grows with every paper you'd include.
-- **RAG answers 88% correctly at one seventh of the tokens.** Its 6 wrong answers were all based on retrieved text, not invented: 3 said the passages didn't cover the question (true: retrieval missed), 2 used a neighbouring number (γ = 0.40 instead of 0.10; a different checkpoint), and 1 gave the NQ dev-set score from an ablation table instead of the test score (the question didn't say "test set"). In 5 of the 6, the evidence was not in the top 5 passages, so **retrieval is the bottleneck, not generation**.
-- **Citations:** 90% of RAG's correct answers cite a passage containing the evidence quote. The other 4 cite a different passage that also supports the answer (a figure caption, the next section, the appendix's parameter table). No answer cited a passage that wasn't sent.
-- **Unanswerable questions:** RAG refused 5 of 6. The sixth ("which GPUs were used in the succinctness paper?") got an answer saying the passages don't mention it, but not the formal refusal, so it counts as not refused.
+- **Gemini alone isn't enough.** It gets 48% of the hand-written questions and 29% of QASPER's right, and answers wrongly with confidence 27% and 41% of the time. It knows the famous 2020 RAG paper but misremembers its numbers (EM 44.4 instead of 44.5); for newer or obscure papers it refuses or invents.
+- **The whole paper in the prompt is the most accurate** (100% and 84%), at 6.8× and 3.5× RAG's input tokens. It only works when you already know which paper holds the answer and it fits the context window; it can't search a library.
+- **RAG keeps most of that accuracy at a fraction of the cost:** 90% on hand-written questions while searching all 30 papers (43 of 48), and 73% on QASPER (55 of 75).
+- **Where RAG loses on QASPER**, checked answer by answer for all 20 of its non-correct grades, and for each, where the evidence ranks in the app's search (the top 5 passages are sent):
+  - 3: the judge was too harsh. One answer named exactly the reference's three systems (SEMAFOR, SLING, Stanford KBP), one listed the real annotation tools the reference only cites as QASPER `BIBREF` placeholders, and one was marked as contradicting the paper for naming the method in its own title. With those, RAG is at 77%.
+  - 7: the whole paper got these wrong too, so the question or reference is the problem: two have contradictory references ("(1) Yes | (2) No"), one reference is only `BIBREF` placeholders, and the rest turn on how the question is read.
+  - 4: the evidence wasn't among the passages sent (ranked 6th to 8th, or not in the top 10): a retrieval miss.
+  - 6: the evidence *was* among the passages sent, and the answer still missed it: too vague, "the passages don't say", or the wrong number from the same passage (F1 0.9089 instead of the best system's 0.9320, from the passage ranked first). **On QASPER, reading the passages is as much the problem as finding them.**
+- **On hand-written questions**, RAG's 5 misses were all retrieval misses: the evidence was outside the 5 passages sent (3 of them not in the top 10). Three answers said the passages didn't cover the question (true), and two used a neighbouring number from another table or setting (44.0 instead of 44.5; γ = 0.40 instead of 0.10).
+- **Citations:** 88% and 84% of RAG's correct answers cite a passage containing the evidence quote. No answer cited a passage it wasn't given.
+- **Unanswerable questions** are the weakest area. When the passages don't cover a question, the model usually says so in a sentence rather than replying with the formal refusal marker, so code counts it as answered (5 of 7 on QASPER). On hand-written questions, 3 of 6 got the formal refusal, 1 said in prose that the passages don't cover it, and 2 answered from passages on a nearby topic.
 
-**Caveats.** The judge is the same model that answers, which can bias it. All 22 non-correct grades for Gemini alone and RAG, and the correct RAG answers that didn't cite the evidence, were checked by hand: one grade looks too harsh (suc-08, Gemini alone: its answer about whether training can find succinct transformers matches the reference), so Gemini alone may be 50% rather than 48%; the rest agreed. 48 questions over 4 papers is small; treat differences under ~5 points as noise. All answers and grades are saved in `eval/results/` for inspection.
+**A bug the run found and fixed:** 26 of the 405 answers (6%) contained tags echoed from the prompt's structure, such as `<papers_in_scope>`, sometimes misspelt (`</papers_in_space>`). The answer text is now cleaned before it is shown or checked for a refusal (`rag.clean_answer`, with tests). The saved results are from before the fix; the tags didn't change their content or grades.
+
+**Caveats.** The judge is the same model that answers, which can bias it. All 25 non-correct RAG grades were checked by hand (3 too harsh, above); the other setups' grades were not re-checked. 123 answerable questions are enough to separate the setups but not small differences; treat gaps under ~5 points as noise. All answers and grades are in `eval/results/`; the earlier run on the 4-paper library is kept in `eval/results/v1_personal_library/`.
 
 ---
 
 ## Design Decisions
 
 - **Why RAG when Gemini already knows a lot?** On its own, Gemini may not know a recent or niche paper, and it recalls details (numbers, hyperparameters) unreliably. With RAG it reads the actual text, and every claim can be checked against a cited page.
-- **Why RAG instead of pasting the whole paper into the prompt?** Gemini's context window can hold one full paper, but not a whole library on every question. Retrieval picks the right passages across many papers and keeps each prompt small, fast and cheap. The benchmark compares the two: the whole paper was more accurate (100% vs 88% correct) at 6.8× the input tokens, and needs you to know which paper holds the answer.
+- **Why RAG instead of pasting the whole paper into the prompt?** Gemini's context window can hold one full paper, but not a whole library on every question. Retrieval picks the right passages across many papers and keeps each prompt small, fast and cheap. The benchmark compares the two: the whole paper was more accurate (84% vs 73% correct on QASPER, 100% vs 90% on the hand-written questions) at 3.5–6.8× the input tokens, and needs you to know which paper holds the answer.
 - **Why clean the text before chunking?** Before cleaning, 26% of chunks were reference lists or author/affiliation blocks, and they filled 22% of the top-5 places in search results: a reference list is packed with paper titles, so it matches almost any question's keywords while answering none. The cleaner removes repeated page headers and footers, everything before the Abstract heading except the title, and the reference list. For a numbered list it ends at the last entry; otherwise at the last year followed by a long stretch without one, so appendices after the references are kept. Results: noise-like chunks fell to 11% and noise in the top 5 to 10%. On the 15-question retrieval check, top-5 hits stayed at 12/15 and MRR went from 0.61 to 0.55. The misleading "fmem" question rose from rank 19 to 6 (17 to 4 in US spelling), while one question about the abstract fell out of the top 5 because its chunk boundaries moved. Keeping the title matters: without it the reranker scored that abstract chunk 0.59 instead of 1.53. `chunk_paper(..., clean=False)` builds chunks from the raw text for comparison.
 - **Why is chunk size tied to the embedding model?** An embedding model reads a fixed number of tokens and silently ignores the rest, so a chunk longer than that is only partly searchable. Chunks are measured with the model's own tokenizer and default to its full limit; bigger isn't automatically better (one vector for a long passage gets blurry, and citations get vague), so the best size is measured in the benchmark.
 - **Why hybrid retrieval?** BM25 catches exact terms (model names, equations, acronyms) that embeddings miss; embeddings catch paraphrases that BM25 misses. The benchmark (13) shows both effects: on QASPER, whose questions were written from the abstract only, dense beats BM25 and hybrid + reranker is best (Recall@5 0.81, MRR 0.59); on the hand-written questions, which reuse the papers' terms, BM25 is best. Neither method alone wins on both; the default is best on QASPER and behind BM25 on the hand-written set (MRR 0.67 vs 0.71).
@@ -372,8 +389,9 @@ The same questions go to the same Gemini model (`gemini-3.5-flash-lite`, tempera
 
 - Text extraction only: figures, tables and equations rendered as images are not understood.
 - Answers and summaries need internet access and a Gemini API key, and are subject to the free tier's rate limits.
-- Citations are checked to exist, not to be *supported*: a citation can point to a real passage that doesn't actually back the sentence. On the benchmark, 90% of correct RAG answers cited a passage containing the evidence.
-- Retrieval is the weak link: in 5 of RAG's 6 wrong benchmark answers the evidence wasn't in the top 5 passages. The reranker underrates long chunks (see Evaluation).
+- Citations are checked to exist, not to be *supported*: a citation can point to a real passage that doesn't actually back the sentence. On the benchmark, 84–88% of correct RAG answers cited a passage containing the evidence.
+- Wrong answers come from both finding and reading: on the hand-written questions every RAG miss was a passage that wasn't retrieved (the reranker underrates long chunks, see Evaluation); on QASPER, in 6 of the 10 misses specific to RAG the evidence was among the passages sent and the answer still missed it.
+- When the passages don't cover a question, the model usually says so in prose instead of the formal refusal, so code-based refusal checks undercount (see Evaluation).
 - Each CLI command loads the search models from scratch (about 5 s); the dashboard keeps them loaded.
 - Scanned PDFs without a text layer need OCR, which is not included.
 - Noise removal (6b) uses layout rules, not a trained model: an unusual layout can leave noise in (a table of contents in an appendix, acknowledgements) or, rarely, cut real text. When unsure it keeps text, and if it would remove more than 60% of a paper it does nothing.
@@ -399,7 +417,7 @@ All components are built and tested.
 | 10 | RAG answers with page citations | ✅ Done: `ask` answers with checked `[n]` citations and says when the papers don't answer |
 | 11 | Questions across several papers | ✅ Done: `ask --papers A B ...` searches each paper separately and answers paper by paper |
 | 12 | Structured summaries | ✅ Done: `summarize` writes, checks and saves page-cited summaries |
-| 13 | Evaluation benchmark and results | ✅ Done: 30-paper benchmark library, 54 hand-written + 82 QASPER questions; default retrieval best on QASPER (Recall@5 0.81); RAG 88% correct at 1/7 the tokens of the whole paper (answer quality measured on the 4-paper library) |
+| 13 | Evaluation benchmark and results | ✅ Done: 30-paper benchmark library, 54 hand-written + 82 QASPER questions; default retrieval best on QASPER (Recall@5 0.81); RAG 73% correct on QASPER and 90% on hand-written questions at 1/3.5 to 1/7 the tokens of the whole paper |
 | 14 | Command-line interface (`main.py`) | ✅ Done: `search`, `add`, `list`, `show`, `remove`, `find`, `chunk(s)`, `ask`, `summarize`, `models` |
 | 15 | Streamlit dashboard | ✅ Done: Ask, Library and Search tabs; models stay loaded between questions |
 | 16 | pytest suite | ✅ Done: 612 tests over every module, the evaluation scripts and the dashboard (AppTest); real-model and real-PDF tests marked |

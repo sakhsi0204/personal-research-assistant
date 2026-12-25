@@ -190,6 +190,29 @@ def test_ask_not_found_marker_becomes_a_clear_message(hits, llm, reply):
     assert answer.cited == [] and not answer.uncited
 
 
+# Replies seen in the answer benchmark: the model echoed tags from the prompt's structure.
+def test_clean_answer_drops_echoed_prompt_tags():
+    assert rag.clean_answer("<papers_in_scope> - Paper: F = 0.9089 [4]. </papers_in_scope>") == "- Paper: F = 0.9089 [4]."
+    assert rag.clean_answer("- A [1].\n</papers_in_space>\n\n\n</instructions>\n- B [2].") == "- A [1].\n\n- B [2]."
+    assert rag.clean_answer("<format><paper>x</paper></format>") == "x"
+    kept = "Accuracy < 5% and a <b> tag in a quote, x<y, a list [1]"
+    assert rag.clean_answer(kept) == kept                         # only the prompt's own tags go
+    assert rag.clean_answer(None) == ""
+
+
+def test_ask_strips_echoed_tags_and_still_parses_citations(hits, llm):
+    llm.reply = "<papers_in_scope>\n- Attention: dropout is 0.1 [1].\n</papers_in_scope>"
+    answer = rag.ask("q")
+    assert answer.text == "- Attention: dropout is 0.1 [1]."
+    assert answer.cited == [1] and not answer.not_found
+
+
+def test_ask_sees_a_refusal_wrapped_in_an_echoed_tag(hits, llm):
+    llm.reply = f"<papers_in_scope>{NOT_FOUND_MARKER}</papers_in_scope>"
+    answer = rag.ask("q")
+    assert answer.not_found and answer.text == NOT_FOUND_MESSAGE
+
+
 def test_ask_removes_a_stray_marker_from_a_real_answer(hits, llm):
     llm.reply = f"Part of the answer is here [1]. {NOT_FOUND_MARKER} for the rest."
     answer = rag.ask("q")

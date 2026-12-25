@@ -1,41 +1,84 @@
 {
- "closed_book": {
-  "n": 48,
-  "correct": 0.4791666666666667,
-  "partial": 0.0625,
-  "wrong": 0.2708333333333333,
-  "refused": 0.1875,
-  "ungraded": 0,
-  "cites_evidence": null,
-  "unanswerable_n": 6,
-  "unanswerable_refused": 0.5,
-  "median_seconds": 1.2721614590263925,
-  "mean_input_tokens": 96.08333333333333
+ "handwritten": {
+  "closed_book": {
+   "n": 48,
+   "correct": 0.4791666666666667,
+   "partial": 0.0625,
+   "wrong": 0.2708333333333333,
+   "refused": 0.1875,
+   "ungraded": 0,
+   "cites_evidence": null,
+   "unanswerable_n": 6,
+   "unanswerable_refused": 0.5,
+   "median_seconds": 1.2721614590263925,
+   "mean_input_tokens": 96.08333333333333
+  },
+  "full_paper": {
+   "n": 48,
+   "correct": 1.0,
+   "partial": 0.0,
+   "wrong": 0.0,
+   "refused": 0.0,
+   "ungraded": 0,
+   "cites_evidence": 0.9166666666666666,
+   "unanswerable_n": 3,
+   "unanswerable_refused": 1.0,
+   "median_seconds": 1.824273916950915,
+   "mean_input_tokens": 19517.125
+  },
+  "rag": {
+   "n": 48,
+   "correct": 0.8958333333333334,
+   "partial": 0.0,
+   "wrong": 0.10416666666666667,
+   "refused": 0.0,
+   "ungraded": 0,
+   "cites_evidence": 0.8837209302325582,
+   "unanswerable_n": 6,
+   "unanswerable_refused": 0.5,
+   "median_seconds": 2.5680084580089897,
+   "mean_input_tokens": 2862.2708333333335
+  }
  },
- "full_paper": {
-  "n": 48,
-  "correct": 1.0,
-  "partial": 0.0,
-  "wrong": 0.0,
-  "refused": 0.0,
-  "ungraded": 0,
-  "cites_evidence": 0.9166666666666666,
-  "unanswerable_n": 3,
-  "unanswerable_refused": 1.0,
-  "median_seconds": 1.824273916950915,
-  "mean_input_tokens": 19517.125
- },
- "rag": {
-  "n": 48,
-  "correct": 0.875,
-  "partial": 0.0,
-  "wrong": 0.125,
-  "refused": 0.0,
-  "ungraded": 0,
-  "cites_evidence": 0.9047619047619048,
-  "unanswerable_n": 6,
-  "unanswerable_refused": 0.8333333333333334,
-  "median_seconds": 2.0773810419486836,
-  "mean_input_tokens": 2872.2708333333335
+ "qasper": {
+  "closed_book": {
+   "n": 75,
+   "correct": 0.29333333333333333,
+   "partial": 0.05333333333333334,
+   "wrong": 0.41333333333333333,
+   "refused": 0.24,
+   "ungraded": 0,
+   "cites_evidence": null,
+   "unanswerable_n": 7,
+   "unanswerable_refused": 0.14285714285714285,
+   "median_seconds": 2.358764374999737,
+   "mean_input_tokens": 95.68
+  },
+  "full_paper": {
+   "n": 75,
+   "correct": 0.84,
+   "partial": 0.013333333333333334,
+   "wrong": 0.14666666666666667,
+   "refused": 0.0,
+   "ungraded": 0,
+   "cites_evidence": 0.9206349206349206,
+   "unanswerable_n": 7,
+   "unanswerable_refused": 0.14285714285714285,
+   "median_seconds": 2.252399624994723,
+   "mean_input_tokens": 9700.16
+  },
+  "rag": {
+   "n": 75,
+   "correct": 0.7333333333333333,
+   "partial": 0.05333333333333334,
+   "wrong": 0.21333333333333335,
+   "refused": 0.0,
+   "ungraded": 0,
+   "cites_evidence": 0.8363636363636363,
+   "unanswerable_n": 7,
+   "unanswerable_refused": 0.0,
+   "median_seconds": 2.9732170419956674,
+   "mean_input_tokens": 2783.3333333333335
+  }
  }
 }
